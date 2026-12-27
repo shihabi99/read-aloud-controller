@@ -4,13 +4,25 @@ A small player above the message box of Claude Code in the Claude desktop app. I
 controls the app's own "Read aloud", in Claude's own voice.
 
 - Play, pause, go back, go forward, or click anywhere on the line
-- Slower and faster: hold **Speed** and move the mouse up or right for faster, down or left for slower, or click it for the next speed
+- Slower and faster, from 0.75× to 2×: hold **Speed** and move the mouse up or right for faster, down or left for slower, or click it for the next speed
 - "New reply" lights up when Claude has written something new, and reads it
 - A paused reply goes on loading, and you can see when all of it is there
+- **Reload** loads a reply again if its sound came out wrong; your place stays
 - Save a reply as a sound file (it goes into Downloads)
-- Three sizes
+- It waits while you use the microphone, and goes on loading after it
+- Three sizes: hold **Size** and move the mouse up or down
 - **Ctrl + Shift + Space** plays and pauses from any program
 - **Ctrl + Shift + Alt + ←** and **→** go back and forward 10 seconds, also from any program
+
+The same by typing, in the message box:
+
+| | |
+|---|---|
+| `/read-aloud` | play or pause |
+| `/read-aloud new` | read the reply in view from its start |
+| `/read-aloud back`, `/read-aloud forward` | 10 seconds back or forward |
+| `/read-aloud reload` | load the reply again |
+| `/read-aloud hide`, `/read-aloud show` | hide the player, or bring it back. While it is hidden, its shortcuts are off |
 
 ## What it needs
 
@@ -32,7 +44,16 @@ Then choose **Add plugin**, take `read-aloud-control`, and start a new conversat
     claude plugin marketplace add shihabi99/read-aloud-controller
     claude plugin install read-aloud-control@read-aloud-controller
 
-From then on it is there in every new conversation. To remove it:
+From then on it is there in every new conversation.
+
+**To get a newer version**, in a terminal:
+
+    claude plugin marketplace update read-aloud-controller
+    claude plugin update read-aloud-control@read-aloud-controller
+
+Then close the app and open it again, so that every open conversation has the new one.
+
+**To remove it:**
 
     claude plugin uninstall read-aloud-control@read-aloud-controller
 
@@ -63,8 +84,8 @@ volume down while a paused reply goes on loading. It sends nothing to the intern
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.17.3. Made with Claude Code. This is not a product of Anthropic, and not
-supported by them.
+Version 0.23.0. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Code. This is not a product of Anthropic, and not supported by them.
 
 ## License
 

@@ -16,6 +16,8 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | In a voice call it never turns the app down | Claude must be heard in the call |
 | What was said in a call is no "New reply" | One has just heard it |
 | A finished reply is played from the recording | It was loaded once, there is no reason to load it again |
+| **Reload** loads the whole reply again, unheard. The place stays, and the old sound can be heard until the new one is all there | Asked for: a fresh load, not playing it from its start. If nothing comes of it, or it breaks off much shorter than the old one, the old one is kept and the player says so |
+| Reload is grey while a reply loads for the first time | The app has only Pause and Resume for a reading that goes on, no way to begin it anew |
 | New reply is a button of its own, and never starts by itself | Before, the main button changed its meaning: people pressed it and heard something else |
 | **Ctrl+Shift+Space**, in every program | Asked for: one simple combination, not used in Claude. Space or the arrows alone would write into the message. While the player is hidden, the combination is free again |
 | **Ctrl+Shift+Alt+Left and Right** go back and forward 10 s, in every program | With fewer keys the arrows are taken: Alt goes back and forward in the app itself, Ctrl+Alt to the next pane, Ctrl+Shift marks words in every text. In VS Code this one marks a column of text, and does not while the player is shown |
@@ -28,6 +30,7 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | Above the message box | A floating button was cut off by the glow of a voice call, and one that can be dragged got lost. The top bar has no place for mods |
 | **Buttons never move and never blink** | They did, and one missed them. What is not there is hidden, but keeps its place |
 | One main button that changes, not two | Two for the same thing were confusing |
+| Reload has two arrows that go round, and stands at the end of the line; in Minimum it is under "More" | It is about the whole sound, which the line shows. The lower row was full, and no button there had to move. One arrow going round is "Try again" and is close to the 10 s signs |
 | Low, with no empty space around it | It must not take room from the conversation |
 | Three sizes; one button, pressed and dragged | Small and narrow windows; minimum has no sound picture. The size, the speed and hiding it are remembered |
 | Speed held and pulled: up or right is faster, down or left is slower, one step at a time, heard at once, and it stops at both ends. A click still goes to the next one | Asked for: with clicks alone, one step slower was five clicks, through all the others. Pulled as Size is, so there is one thing to learn. Sideways was asked for right after. No hand goes quite straight, so the way it went further counts |
@@ -60,4 +63,5 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | The recording ends when the conversation whose helper does the work is closed | Claude Code ends a mod's helper with its conversation. Handing the sound over, or a program that lives on alone, is a lot for something rare: the next player takes over in a few seconds |
 | Each version is kept whole | One can always go back |
 | "Installed" is said only once it was seen running | It was said too early once: the version lay in the wrong folder |
+| A test compares the README with the player | It said 0.17.3 while the player was at 0.22.1: six versions had gone out, and nobody had looked at its end (72) |
 | Windows tells of a change; it is not asked for every moment | A look at the whole page takes time. At rest it looks every 15 s, only as a net |

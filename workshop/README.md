@@ -38,6 +38,11 @@ A version number is used once: a changed mod needs a new one in
 
     node install.mjs --back 0.16.1
 
+**Before it goes to GitHub**, see whether `README.md` and `docs/HISTORY.md` tell of this
+version. This compares only the `mod` of this folder, not a copy:
+
+    node check.mjs ../mod --only docs
+
 **After an update of the app**, see whether its page is still built as the player
 expects. This only reads, and is best done while a finished reply is in view:
 

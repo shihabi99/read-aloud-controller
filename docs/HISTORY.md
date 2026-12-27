@@ -36,8 +36,12 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   held (69). Chosen by the person on a drawing first.
 - **0.22.1** The words on Speed stand in the middle, and none is cut off where the letters
   are wider (70, 71). The words leave the buttons in windows a little less narrow.
+- **0.23.0** Reload, at the end of the line: loads a reply again from the app, while the
+  place and the old sound stay (74). Shown on a drawing first. The README is up to date
+  again, and a test compares it with the player from now on (72).
 
 ## Where one could go on
 
-Nothing is open. Ideas that were never asked for, so ask first: other languages than
-English, more than one window, a picture of what is being read in the conversation.
+One thing is open: a reply may lack its first second (65, 73). Ideas that were never asked
+for, so ask first: other languages than English, more than one window, a picture of what
+is being read in the conversation.

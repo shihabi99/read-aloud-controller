@@ -28,6 +28,9 @@ const PLACES = 120
 const NO_BUTTON =
   'No Read aloud button is loaded right now. It appears once a reply has finished.'
 const TOO_FAR = 'The new reply is too far away. Scroll down to it, then press New reply again.'
+const NOT_HERE = 'This reply is not in the page right now. Scroll to it, then press Reload again.'
+const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
+const KEPT = 'It could not be loaded again. The sound from before is still here.'
 const STILL_LOADING =
   'The microphone is holding up the rest of this reply. It goes on loading once the microphone is off.'
 
@@ -86,6 +89,7 @@ const listen = async ($: EngineInterface, token: Child) => {
         else if (line.startsWith('!back')) void jump($, -STEP)
         else if (line.startsWith('!forward')) void jump($, STEP)
         else if (line.startsWith('!speed ')) void takeSpeed($, Number(line.slice(7)))
+        else if (line.startsWith('!kept')) $.ui.toast(KEPT)
         else if (line.startsWith('!')) void check($)
         else if (line.startsWith('= ')) answered?.(line.slice(2).trim())
       }
@@ -362,6 +366,15 @@ const act = ($: EngineInterface, what: string | (() => string), by = ''): Promis
   return done
 }
 
+/** Loads the reply again; the old sound stays until the new one is all there. */
+const reload = async ($: EngineInterface, by = ''): Promise<string> => {
+  if (latest.total <= 0) return act($, () => '', by).then(() => 'There is nothing to load again yet.')
+  const problem = await act($, 'reload', by)
+  if (problem === NO_BUTTON) return NOT_HERE
+
+  return problem || (latest.status === 'reading' || latest.load === 'more' ? NOT_YET : '')
+}
+
 /** Of several presses of play and pause in a row only the last one counts. */
 const toggle = async ($: EngineInterface, word: string, by: string): Promise<string> => {
   const mine = ++lastToggle
@@ -453,6 +466,7 @@ const run = async ($: EngineInterface, { word, to, size: chosen, speed: pulled, 
   if (typeof pulled === 'number' && SPEEDS.includes(pulled)) return changeSpeed($, pulled, true)
   if (word === 'pause' || word === 'resume') return toggle($, word, by)
   if (word === 'start' || word === 'again' || word === 'newest' || word === 'retry') return act($, word, by)
+  if (word === 'reload') return reload($, by)
   if (word === 'save') return save($)
 
   return word === 'speed' ? changeSpeed($, SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1, false) : ''
@@ -462,8 +476,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'read-aloud',
-      description: "Start, pause or resume the app's Read aloud (Ctrl+Shift+Space in any program), go back or forward 10 s (Ctrl+Shift+Alt+Left or Right), or hide its player",
-      argumentHint: 'new | back | forward | hide | show',
+      description: "Start, pause or resume the app's Read aloud (Ctrl+Shift+Space in any program), go back or forward 10 s (Ctrl+Shift+Alt+Left or Right), load the reply again, or hide its player",
+      argumentHint: 'new | back | forward | reload | hide | show',
       immediate: true,
     })
     const wasHidden = (await $.store.get('isHidden')) === true
@@ -512,12 +526,12 @@ export const register: Register = on => {
 
       return { text: word === 'hide' ? 'Player hidden. /read-aloud show brings it back.' : 'Player shown.' }
     }
-    if (word !== '' && word !== 'new' && word !== 'back' && word !== 'forward') {
-      return { text: 'Use /read-aloud alone to start or pause, or add new, back, forward, hide or show.' }
+    if (word !== '' && word !== 'new' && word !== 'back' && word !== 'forward' && word !== 'reload') {
+      return { text: 'Use /read-aloud alone to start or pause, or add new, back, forward, reload, hide or show.' }
     }
-    const problem = await (word === '' || word === 'new' ? act($, word || 'press') : step($, word === 'back' ? -STEP : STEP))
+    const problem = await (word === '' || word === 'new' ? act($, word || 'press') : word === 'reload' ? reload($) : step($, word === 'back' ? -STEP : STEP))
 
-    return { text: problem || `Read aloud: ${latest.status}.` }
+    return { text: problem || (word === 'reload' ? 'Loading it again.' : `Read aloud: ${latest.status}.`) }
   })
 
   on('ui.message', async ($, e, next) => {

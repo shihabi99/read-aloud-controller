@@ -1,7 +1,7 @@
 import type { ClientModule, ClientSurface, Elements } from 'claude-code'
 
 import type { Act, BarProps, Post, Size } from '../types'
-import { barsOf, CELL, dotsOf, goalOf, HEIGHTS, HIGH, partAt, ROW, shapeOf, shareAt, SIZES, SPEEDS, thinOf, TIP } from './shape'
+import { barsOf, CELL, dotsOf, goalOf, HEIGHTS, HIGH, partAt, ROOMY, ROW, shapeOf, shareAt, SIZES, SPEEDS, thinOf, TIP } from './shape'
 import type { Key, Rect } from './shape'
 import { signOf } from './signs'
 import type { Sign } from './signs'
@@ -37,9 +37,9 @@ const WARN = 'error'
 /** As wide as "More": "Less" stands in the same place, and the dots beside it stay. */
 const MORE_WIDE = 36
 
-const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry'] as const
+const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry', 'reload'] as const
 
-type Guess = { isPlaying: boolean; at: number; since: number; isStarting: boolean; hasBegun: boolean; by: number }
+type Guess = { isPlaying: boolean; at: number; since: number; isStarting: boolean; isReloading: boolean; hasBegun: boolean; by: number }
 type Live = {
   id: string
   acts: { act: Act; when: number }[]
@@ -122,13 +122,17 @@ const nowOf = (live: Live, { player, isWriting }: BarProps) => {
   const isPlaying = guess ? guess.isPlaying : isLive || player.status === 'replaying'
   const told = isLive ? total : player.at + (player.status === 'replaying' ? late * player.speed : 0)
   const at = guess ? guess.at + (guess.isPlaying && !isStarting ? ((now - guess.since) / 1000) * player.speed : 0) : told
-  const isWhole = !isStarting && player.load === 'whole'
+  const isReloading = guess?.isReloading ?? false
+  const isWhole = !isStarting && !isReloading && player.load === 'whole'
   const has = total > 0.05
 
   return {
     at: Math.max(0, Math.min(total, at)), total, has, isWhole, isPlaying, isStarting, isLive,
     isOff: !has && !isPlaying && isWriting,
-    dots: isWhole ? ('none' as const) : isStarting ? ('moving' as const) : dotsOf(player.load, isLive),
+    isReloading: isReloading || player.load === 'again',
+    // Not while the app still reads it for the first time: it cannot begin anew then.
+    canReload: has && !isReloading && !isLive && (isWhole || player.load === 'failed' || player.load === 'none'),
+    dots: isWhole ? ('none' as const) : isStarting || isReloading ? ('moving' as const) : dotsOf(player.load, isLive),
   }
 }
 
@@ -249,7 +253,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const guess = (isPlaying: boolean, at: number, isStarting = false, isOver = false) => {
     // Paused by a press the helper has not answered yet counts as paused too.
     const hasBegun = live.guess?.hasBegun ?? (player.status !== 'idle' && player.status !== 'done')
-    live.guess = { isPlaying, at, since: Date.now(), isStarting, hasBegun: !isOver && (isPlaying || hasBegun), by: live.count + 1 }
+    live.guess = { isPlaying, at, since: Date.now(), isStarting, isReloading: !isStarting && (live.guess?.isReloading ?? false), hasBegun: !isOver && (isPlaying || hasBegun), by: live.count + 1 }
   }
   const retry = () => {
     if (player.load !== 'failed') return
@@ -316,6 +320,16 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     speed: () => {
       live.pulled = null
       send(live, surface, { word: 'speed' })
+    },
+    reload: () => {
+      const now = nowOf(live, props)
+      if (!now.has) return say('There is nothing to load again yet.')
+      if (now.isReloading) return say('It is being loaded again already.')
+      if (!now.canReload) return say('It is still loading. You can reload it once all of it is loaded.')
+      // What is heard goes on, or stays where it is.
+      guess(now.isPlaying, now.at)
+      if (live.guess) live.guess.isReloading = true
+      send(live, surface, { word: 'reload' })
     },
     save: () => (now.isWhole ? send(live, surface, { word: 'save' }) : say('You can save it once all of it is loaded.')),
     new: () => {
@@ -443,20 +457,21 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const isWhole = now.isWhole
   const isForward = now.has && now.at < now.total - 0.1
   const isDim: Partial<Record<Key, boolean>> = {
-    play: now.isOff, save: !isWhole, back: !now.has, forward: !isForward, new: !player.isNewer && !player.isOther, size: thin === 2,
+    play: now.isOff, save: !isWhole, back: !now.has, forward: !isForward, new: !player.isNewer && !player.isOther, size: thin === 2, reload: !now.canReload,
   }
   const words: Record<Exclude<Key, 'line'>, string> = {
     play: '', save: thin ? '' : 'Save', back: '10 s', forward: '10 s', new: thin || shape.drop > 0.5 ? 'New' : 'New reply',
-    speed: thin && !(live.isMore && width >= 430) ? `${speed}×` : `Speed ${speed}×`,
-    more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', retry: shape.thin === 2 ? '' : 'Try again',
+    speed: thin && !(live.isMore && width >= ROOMY) ? `${speed}×` : `Speed ${speed}×`,
+    more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', reload: thin ? '' : 'Reload', retry: shape.thin === 2 ? '' : 'Try again',
   }
-  const isWideMore = live.isMore && shape.drop > 0.9 && width >= 430
+  const isWideMore = live.isMore && shape.drop > 0.9 && width >= ROOMY
   if (isWideMore) {
     words.back = 'Back 10 s'
     words.forward = 'Forward 10 s'
     words.save = 'Save'
+    words.reload = 'Reload'
   }
-  const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', speed: 'speed', more: 'more', size: 'size' }
+  const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', speed: 'speed', more: 'more', size: 'size', reload: 'reload' }
 
   // Every sign in both its colors is there all along, and one of them shown: a
   // newly loaded drawing would blink.

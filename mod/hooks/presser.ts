@@ -11,6 +11,8 @@ import { TAPE_SOURCE } from './tape'
 //   new            read the reply in view from its start, whatever was held
 //   newest         read the reply that came since, else another one in view
 //   retry          load on after a failure; what is loaded goes on playing
+//   reload         load the whole reply again; the old sound stays, to be heard, until
+//                  the new one is all there
 //   seek <second>  go to that second of what was heard
 //   move <seconds> back or forward from where the sound is
 //   save           the tape as a file in Downloads; answers "= saved <name>"
@@ -36,7 +38,8 @@ import { TAPE_SOURCE } from './tape'
 // only while it reads. A line "!" comes unasked, the moment the label
 // of a read-aloud button changes or a replay runs out, and "!key" as Ctrl+Shift+Space
 // is pressed, "!back" and "!forward" as Ctrl+Shift+Alt with the left or right arrow
-// is; "!speed <times>" says that another player changed the speed. It exits
+// is; "!speed <times>" says that another player changed the speed, "!kept" that a reply
+// could not be loaded again and the old sound was kept. It exits
 // when its input closes. With several conversations open one helper does the work
 // for all of their players: see room.ts.
 // The script comes in as the first line, its line ends as '@@': it is longer
@@ -597,7 +600,16 @@ $script:isWhole = $false
 $script:isPartial = $false
 # The app gave up on the rest: what is loaded stays, for a press to try again.
 $script:isFailed = $false
-function Reset-Cut { Clear-Mic; $script:isCut = $false; $script:isFailed = $false; $script:tries = 0; $script:pushedAt = [DateTime]::MinValue; if ($hasTape) { [Tape]::Drop() } }
+# A whole reply is loaded again, as the person asked: goes on as one cut off at its
+# first word, but the tape is the old one until the new one is all there. Meanwhile
+# there is always a place (at) or a replay: the app itself is never to be heard.
+$script:isAnew = $false
+# What the old one was, for where nothing comes of it, and that this has to be told.
+$script:wasWhole = $false
+$script:wasPartial = $false
+$script:isKept = $false
+function Test-OldEnd { return $script:isAnew -and $null -ne $script:at -and $script:at -ge [Tape]::Total - 0.1 }
+function Reset-Cut { Clear-Mic; $script:isAnew = $false; $script:isCut = $false; $script:isFailed = $false; $script:tries = 0; $script:pushedAt = [DateTime]::MinValue; if ($hasTape) { [Tape]::Drop() } }
 function Test-Missing { return $hasTape -and -not $script:isOver -and ($script:isCut -or [Tape]::IsAgain -or (Test-Held-Mic)) }
 function Find-Scene {
   $scene = Read-Scene
@@ -658,6 +670,8 @@ function Test-Failed {
 }
 # Stands still at the end of what there is.
 function Set-Failed([bool]$isReplaying) {
+  # The old sound is all there still.
+  if ($script:isAnew) { Set-Over $false; if ($isReplaying) { return 'replaying' }; return Get-Held 'paused' }
   Reset-Cut
   Stop-Tape
   Set-Loud
@@ -674,7 +688,7 @@ function Start-Rest($scene) {
   if (-not $button) { return }
   $script:tries++
   if ($script:tries -gt 3 -or -not (Set-Quiet)) { [void](Set-Failed ([Tape]::IsPlaying)); return }
-  if (-not $scene.Resume) { [Tape]::Again() }
+  if (-not $scene.Resume) { [Tape]::Again($script:isAnew) }
   $script:isCut = $false
   $script:pushedAt = [DateTime]::UtcNow
   Push-On $button
@@ -683,7 +697,14 @@ function Start-Rest($scene) {
 }
 # The reading is over; whole only where nothing speaks against it.
 function Set-Over([bool]$isEnded) {
-  $isWhole = $isEnded -and $hasTape -and -not $script:isPartial -and -not [Tape]::IsAgain -and -not [Tape]::IsFull
+  $isAnew = $script:isAnew
+  if ($isAnew) {
+    $isAtEnd = Test-OldEnd
+    # Much shorter than a whole one: it broke off, without a word from the app.
+    $least = if ($script:wasWhole) { [Tape]::Total * 0.7 } else { 0 }
+    $isWhole = $isEnded -and -not $script:isPartial -and [Tape]::Take($least)
+    if (-not $isWhole) { $isWhole = $script:wasWhole; $script:isPartial = $script:wasPartial; $script:isKept = $true }
+  } else { $isWhole = $isEnded -and $hasTape -and -not $script:isPartial -and -not [Tape]::IsAgain -and -not [Tape]::IsFull }
   Reset-Cut
   Stop-Tape
   Set-Loud
@@ -692,6 +713,8 @@ function Set-Over([bool]$isEnded) {
   $script:isOver = $true
   $script:isWhole = $isWhole
   if ($hasTape) { [Tape]::Trim() }
+  # Heard to its end is that also where the new one is a little longer.
+  if ($isAnew -and $null -ne $script:at -and ($isAtEnd -or $script:at -gt [Tape]::Total)) { $script:at = [Tape]::Total }
 }
 # The tape has caught up: the app is heard again. The place is kept until then.
 function Resume-App($scene) {
@@ -736,7 +759,7 @@ function Start-New($scene) {
 # What is held: plays on by itself where only more sound was missing.
 function Get-Held($held) {
   # Paused at the last word: nothing is left to resume.
-  if ($held -eq 'paused' -and $script:isOver -and $script:at -ge [Tape]::Total - 0.1) { $script:isWaiting = $false; $script:at = $null; return 'idle' }
+  if ($held -eq 'paused' -and $script:isOver -and ($null -eq $script:at -or $script:at -ge [Tape]::Total - 0.1)) { $script:isWaiting = $false; $script:at = $null; return 'idle' }
   if ($held -ne 'paused' -or -not $script:isWaiting) { return $held }
   if ($script:isOver -or [Tape]::Total - $script:at -gt 0.6) { $script:isWaiting = $false; return Start-Replay $script:at }
   return $held
@@ -802,6 +825,8 @@ function Get-Found([bool]$isReplaying) {
       elseif (-not $isNew) { if (-not $held) { $script:at = [Tape]::Total; $held = 'paused' }; return $held }
     }
     if ($held -and (Get-Quiet) -and -not $isNew) { $script:tries = 0; Keep-Tape; [void](Set-Quiet); return Get-Held $held }
+    # Let go on by the person while it was loaded anew: from here on it is that one.
+    if ($script:isAnew) { $isNew = $true }
     # The person started a reply, or let it go on, with the app's own button.
     if ($isReplaying) { [void][Tape]::Still() }
     $script:at = $null
@@ -1010,7 +1035,7 @@ function Get-New($scene) {
   $want = if ($scene.Want) { $scene.Want } else { $scene.Target }
   $isRead = $want -and ([object]::ReferenceEquals($want, $scene.Pause) -or [object]::ReferenceEquals($want, $scene.Resume))
   if (-not $isRead) { $scene.Target = $want; if ($want -and (Get-Name $want) -cnotmatch $script:named) { $scene.Target = Get-Choice $scene }; return Start-New $scene }
-  if ($hasTape -and -not $script:isOver -and -not $script:isPartial -and [Tape]::Total -gt 0.5 -and (Get-Read $want) -ceq $script:from) {
+  if ($hasTape -and -not $script:isOver -and (-not $script:isPartial -or $script:isAnew) -and [Tape]::Total -gt 0.5 -and (Get-Read $want) -ceq $script:from) {
     if ($scene.Resume) { if (-not (Test-Held-Mic)) { Push-Unheard $scene.Resume } }
     elseif (-not (Set-Quiet)) { Stop-App $scene }
     return Start-Replay 0
@@ -1049,10 +1074,35 @@ function Get-Retried([bool]$isReplaying) {
   $script:isWaiting = -not $script:isFailed -and $script:at -ge [Tape]::Total - 0.3
   return 'paused'
 }
+# Loads a reply again that was read to its end, or as far as the app went. Not one
+# the app is reading still: that has no button to begin it anew. While the microphone
+# or a call is on it waits for that, like one that was cut off.
+function Get-Reloaded([bool]$isReplaying) {
+  if ($script:isFailed) { return Get-Retried $isReplaying }
+  $scene = Find-Scene
+  if (Test-Begun) { return Get-Found $isReplaying }
+  if (-not $hasTape -or [Tape]::Total -lt 0.5 -or -not $script:isOver -or $scene.Pause -or $scene.Resume) { return Get-Found $isReplaying }
+  if (-not (Find-Own $scene)) { return 'none' }
+  $script:wasWhole = $script:isWhole
+  $script:wasPartial = $script:isPartial
+  Reset-Cut
+  $script:isAnew = $true
+  $script:isOver = $false
+  $script:isWhole = $false
+  $script:isPartial = $false
+  $script:wasPaused = $false
+  $script:isWaiting = $false
+  if (-not $isReplaying -and $null -eq $script:at) { $script:at = [Tape]::Total }
+  $script:isCut = $true
+  $script:freeAt = $null
+  if ($scene.CanLoad) { Start-Rest $scene }
+  if ($isReplaying) { return 'replaying' }
+  return Get-Held 'paused'
+}
 function Get-Sought([double]$to, [bool]$isReplaying) {
   if (-not $hasTape -or [Tape]::Total -lt 0.5) { return Get-Found $false }
-  $isPaused = -not $isReplaying -and $null -ne $script:at
-  if (-not $isReplaying -and -not $isPaused -and -not $script:isOver) {
+  $isPaused = -not $isReplaying -and $null -ne $script:at -and -not (Test-OldEnd)
+  if (-not $isReplaying -and -not $isPaused -and -not $script:isOver -and -not $script:isAnew) {
     $scene = Find-Scene
     if (Test-Begun) { return Get-Found $false }
     if (Test-Reading $scene) {
@@ -1081,13 +1131,21 @@ function Get-State($line) {
     $script:at = [Tape]::Still()
     # No sound output: it stands where it was.
     if ([Tape]::Problem -and $script:at -lt [Tape]::Total - 1) { return 'paused' }
-    $script:isWaiting = $true
+    # Loaded anew, nothing comes behind the old end.
+    $script:isWaiting = -not $script:isAnew
     $state = Resume-App
     if ($state -ne 'paused') { $script:isWaiting = $false }
     return $state
   }
   # The person started a reply since the last look: a press is about that one.
   if (Test-Begun) { [void](Get-Found $isReplaying); $isReplaying = $hasTape -and [Tape]::IsPlaying }
+  if ($line -eq 'reload') { return Get-Reloaded $isReplaying }
+  # The old sound was heard to its end while the new one comes in: once more.
+  if (-not $isReplaying -and (Test-OldEnd) -and ('press', 'start', 'again', 'resume' -contains $line)) {
+    $scene = Find-Scene
+    if ($scene.Resume -and -not (Test-Held-Mic)) { Push-Unheard $scene.Resume }
+    return Start-Replay 0
+  }
   $isAtBreak = $script:isFailed -and -not $isReplaying -and $script:at -ge [Tape]::Total - 0.12
   if ($line -eq 'retry' -or ($isAtBreak -and ($line -eq 'press' -or $line -eq 'resume'))) { return Get-Retried $isReplaying }
   $script:isWaiting = $false
@@ -1168,7 +1226,7 @@ while ($null -ne ($line = [Room]::Next())) {
       $was = $script:from
       $state = [string](Get-State $line)
       if ($script:from -cne $was) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
-      if ($state -eq 'idle' -and (Test-Whole)) { $state = 'done' }
+      if (($state -eq 'idle' -and (Test-Whole)) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
       if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
       $stood = $state
     }
@@ -1181,9 +1239,10 @@ while ($null -ne ($line = [Room]::Next())) {
   # Turned up whenever it need not be low, whatever became of the last step.
   if (-not (Get-Quiet)) { try { Set-Loud } catch { } }
   [Console]::Out.WriteLine('= ' + $state)
+  if ($script:isKept) { $script:isKept = $false; [Console]::Out.WriteLine('!kept') }
   [Console]::Out.Flush()
   $id = [string]$script:from
-  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
+  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
   if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + $(if ($line -ne 'find') { ' by ' + [Room]::By }) + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
 }
 if ($hasTape) { [void][Tape]::Still(); if (Get-Quiet) { try { Stop-Unheard } catch { } }; [Tape]::Halt(); try { Set-Loud } catch { } }

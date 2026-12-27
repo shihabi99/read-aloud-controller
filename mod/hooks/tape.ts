@@ -117,8 +117,12 @@ public static class Tape {
   public static string Problem = ~~;
   public static double Total { get { lock (gate) return (double)main.written / Second; } }
   // A reply cut off early is read from its start again: that goes on a reel of
-  // its own, which takes over once it holds more.
-  public static void Again() { lock (gate) next = new Reel(); }
+  // its own, which takes over once it holds more. One loaded anew because the person
+  // asked for it takes over only when it is all there: the old one is heard until then.
+  static bool isAnew;
+  public static void Again(bool anew) { lock (gate) { next = new Reel(); isAnew = anew; } }
+  // False where the new one holds next to nothing, or had no room for all of it.
+  public static bool Take(double least) { lock (gate) { if (next == null || next.written < Second * Math.Max(0.5, least) || next.blocks.Count >= Most) return false; main = next; next = null; return true; } }
   public static void Drop() { lock (gate) next = null; }
   public static bool IsAgain { get { lock (gate) return next != null; } }
   public static bool IsFull { get { lock (gate) return main.blocks.Count >= Most; } }
@@ -145,7 +149,7 @@ public static class Tape {
         r.blocks[(int)(r.written / Second)][r.written % Second] = one; r.written++;
       }
       DropBeeps(r);
-      if (next != null && next.written > main.written) { main = next; next = null; }
+      if (next != null && !isAnew && next.written > main.written) { main = next; next = null; }
     }
   }
   static short Sample(Reel r, long i) { long at = i * Size; return BitConverter.ToInt16(r.blocks[(int)(at / Second)], (int)(at % Second)); }

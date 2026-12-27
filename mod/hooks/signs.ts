@@ -27,6 +27,8 @@ const PATHS = {
   size: '<path d="M8 2.6v10.8M5 5.4l3-3 3 3M5 10.6l3 3 3-3"/>',
   speed: '<path d="M2.6 8h10.8M5.4 5l-3 3 3 3M10.6 5l3 3-3 3"/>',
   mic: '<path d="M8 2.2a2 2 0 0 1 2 2v3.4a2 2 0 0 1-4 0V4.2a2 2 0 0 1 2-2zM3.8 7.6a4.2 4.2 0 0 0 8.4 0M8 11.8v2"/>',
+  // Two arrows: with one it would look like the 10 seconds back and forward.
+  reload: '<path d="M3.1 6.3a5.2 5.2 0 0 1 8.6-2l2.7 2.5M14.4 3.4v3.4h-3.4M12.9 9.7a5.2 5.2 0 0 1-8.6 2L1.6 9.2M1.6 12.6V9.2H5"/>',
   retry: '<path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.8M13.4 1.8v3h-3"/>',
 }
 export type Sign = keyof typeof PATHS

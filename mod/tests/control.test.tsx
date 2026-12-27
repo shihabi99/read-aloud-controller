@@ -72,10 +72,10 @@ const COLUMNS = 100
 const CELL = 8.4
 const LOUD = '50'.repeat(120)
 
-type Key = 'play' | 'back' | 'forward' | 'save' | 'speed' | 'new' | 'size'
+type Key = 'play' | 'back' | 'forward' | 'save' | 'speed' | 'new' | 'size' | 'reload'
 // Where the buttons of the large player are, in pixels from its left end.
 const AT: Record<Key, number> = {
-  save: 30, speed: 140, back: 345, play: 420, forward: 495, new: 700, size: 805,
+  save: 30, speed: 140, back: 345, play: 420, forward: 495, new: 700, size: 805, reload: 798,
 }
 const ROW_Y = 66
 
@@ -110,9 +110,9 @@ const begin = async ($: any) => {
 
   return {
     ui, point,
-    press: (key: Key) => click(AT[key], ROW_Y),
+    press: (key: Key) => click(AT[key], key === 'reload' ? 28 : ROW_Y),
     /** A click on the line, at a share of its length. */
-    jump: (share: number) => click(52 + share * (840 - 52 - 68), 28),
+    jump: (share: number) => click(52 + share * (840 - 52 - 68 - 92), 28),
     shows: async (text: RegExp) => expect(await ui.find({ type: 'Text', text, in: 'bar' })).toBeDefined(),
     drawn: async () => JSON.stringify(await ui.drawn()),
   }
@@ -280,8 +280,8 @@ test('what failed to load is tried again, by its button or by play at the end', 
   await press('play')
   await clock.settle()
   expect(sent).toEqual(['find', 'retry'])
-  await point('down', 735, 28)
-  await point('up', 735, 28)
+  await point('down', 643, 28)
+  await point('up', 643, 28)
   await clock.settle()
   expect(sent).toEqual(['find', 'retry', 'retry'])
   await ui.unmount()
@@ -345,6 +345,66 @@ test('the sound can be saved once all of it is loaded', async ($, on) => {
   await clock.settle()
   expect(sent.includes('save')).toBe(true)
   expect(toasts[1]).toBe('Saved in your Downloads folder: Read aloud 1.wav')
+  await ui.unmount()
+})
+
+test('a whole reply is loaded again, once, and its place stays', async ($, on) => {
+  let isAgain = false
+  const { clock, sent, toasts, say } = setUp(on, what => {
+    if (what === 'reload') isAgain = true
+    return what.startsWith('picture') ? 'picture ' + LOUD : `paused 5.00 20.00 ${isAgain ? 5 : 3}`
+  })
+  const { ui, press, shows } = await begin($)
+  await clock.advance(100)
+  await press('reload')
+  await clock.settle()
+  await press('reload')
+  await clock.settle()
+  expect(sent.filter(one => one === 'reload').length).toBe(1)
+  expect(toasts).toEqual(['It is being loaded again already.'])
+  await shows(/^0:05$/)
+  // The helper tells that nothing came of it.
+  isAgain = false
+  say('!kept')
+  await clock.settle()
+  expect(toasts[1]).toBe('It could not be loaded again. The sound from before is still here.')
+  await clock.advance(1000)
+  await press('reload')
+  await clock.settle()
+  expect(sent.filter(one => one === 'reload').length).toBe(2)
+  await ui.unmount()
+})
+
+test('Reload says why it does nothing', async ($, on) => {
+  let answer = 'idle 0.00 0.00 0'
+  const { clock, sent, toasts } = setUp(on, what => (what === 'reload' ? 'none 9.00 9.00 3' : what.startsWith('picture') ? 'picture ' + LOUD : answer))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await press('reload')
+  await clock.settle()
+  expect(toasts).toEqual(['There is nothing to load again yet.'])
+  answer = 'reading 9.00 9.00 0'
+  await clock.advance(15000)
+  await press('reload')
+  await clock.settle()
+  expect(toasts[1]).toBe('It is still loading. You can reload it once all of it is loaded.')
+  expect(sent.includes('reload')).toBe(false)
+  answer = 'done 9.00 9.00 3'
+  await clock.advance(1000)
+  await press('reload')
+  await clock.settle()
+  expect(sent.includes('reload')).toBe(true)
+  expect(toasts[2]).toBe('This reply is not in the page right now. Scroll to it, then press Reload again.')
+  await ui.unmount()
+})
+
+test('/read-aloud reload loads it again too', async ($, on) => {
+  const { clock, sent } = setUp(on, what => (what.startsWith('picture') ? 'picture ' + LOUD : `done 9.00 9.00 ${what === 'reload' ? 5 : 3}`))
+  const { ui } = await begin($)
+  await clock.advance(100)
+  await $.command.run({ command: 'read-aloud', args: 'reload' } as never)
+  await clock.settle()
+  expect(sent.includes('reload')).toBe(true)
   await ui.unmount()
 })
 

@@ -11,7 +11,7 @@ const LOOK = `window.look=()=>{const c=root(),B=c.getBoundingClientRect(),out=[]
   boxes.forEach(([a,p],i)=>boxes.slice(0,i).forEach(([b,q])=>{if(over(p,q))out.push(a+' over '+b)}));
   for(const e of c.querySelectorAll('div')){if(e.children.length||e.textContent)continue;const r=e.getBoundingClientRect();if(r.width<2||r.height<2||getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')continue;if(isOut(r))out.push('a pill outside');for(const [a,q,own] of boxes)if(!own.contains(e)&&over(r,q))out.push('a pill over '+a)}
   return JSON.stringify([...new Set(out)])}`
-const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole', isNewer: true, speed: 1.25 }, live: { status: 'reading', at: 61, total: 61, load: 'none' }, failed: { status: 'paused', at: 700, total: 754, load: 'failed', speed: 1.75 }, mic: { status: 'paused', load: 'waits' }, rest: { status: 'idle', at: 0, total: 0, load: 'none' } }
+const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole', isNewer: true, speed: 1.25 }, live: { status: 'reading', at: 61, total: 61, load: 'none' }, failed: { status: 'paused', at: 700, total: 754, load: 'failed', speed: 1.75 }, mic: { status: 'paused', load: 'waits' }, rest: { status: 'idle', at: 0, total: 0, load: 'none' }, again: { status: 'paused', at: 700, total: 754, load: 'again', speed: 1.25 } }
 const MOTION = 'window.drawn=0;window.eye??=new MutationObserver(m=>{drawn+=m.length});eye.observe(root(),{subtree:true,childList:true,attributes:true,characterData:true})'
 for (const [no, size] of shape.SIZES.entries()) {
   const s = await open(player({}, { size }), { calm: true, dark: no !== 1 })
@@ -20,6 +20,20 @@ for (const [no, size] of shape.SIZES.entries()) {
   const all = [1200, 860, 656, 646, 626, 622, 500, 422, 418, 340, 270, 240].flatMap(width => Object.entries(states).map(([name, now], i) => ({ width, name, props: player({ ...now, report: width * 10 + i }, { size }) })))
   const bad = JSON.parse(await s.run(`(async()=>{const next=n=>new Promise(r=>requestAnimationFrame(()=>n>1?next(n-1).then(r):r())),bad=[];for(const one of ${JSON.stringify(all)}){wrap.style.width=one.width+'px';give(one.props);await next(2);let out=JSON.parse(look());for(let i=0;out.length&&i<5;i++){await next(3);out=JSON.parse(look())}if(out.length)bad.push(one.width+' '+one.name+': '+out.join('; '))}return JSON.stringify(bad)})()`))
   is(`${size}: ${all.length} layouts, nothing cut off, over another or outside`, !bad.length, bad.slice(0, 6).join(' / '))
+  // The row under "More", at each width.
+  if (no === 2) {
+    const cut = []
+    for (const width of [1200, 860, 560, 550, 546, 500, 440, 340, 310, 300, 270]) {
+      await s.run(`wrap.style.width='${width}px'`); await s.give(states.long, { size }); await wait(80)
+      const inner = Math.floor((await s.box())[2] / shape.CELL + 0.01) * shape.CELL
+      const b = await s.box(), more = shape.shapeOf({ width: inner, pos: 2, pull: 0, size: 2, isTelling: false, isMoreOpen: cut.isOpen === true, isWhole: true, isNewer: true, dots: 'none' }).spots.find(one => one.key === 'more')
+      if (!cut.isOpen) { await s.click(b[0] + more.x + more.w / 2, b[1] + more.y + more.h / 2); cut.isOpen = true; await wait(250) }
+      const out = JSON.parse(await s.run('look()')), all = await s.run(`[...root().querySelectorAll('img')].filter(isSeen).length`)
+      if (out.length || all < 7) cut.push(width + ': ' + out.join('; ') + ' ' + all)
+    }
+    is('under More: nothing cut off, over another or outside', !cut.length, cut.join(' / '))
+    await s.click(...await s.at('10 s').then(() => s.part('more', 2, { isMoreOpen: true })).then(p => [p.x, p.y])); await wait(150)
+  }
   await s.run(`wrap.style.width='860px'`)
   for (const now of [{ load: 'more' }, { load: 'whole' }]) {
     await s.give(now, { size }); await wait(150)

@@ -3,7 +3,7 @@ export type PlayerStatus = 'idle' | 'done' | 'reading' | 'replaying' | 'paused'
 /**
  * `more`: the app reads on unheard, so the loaded part grows. `waits`: the
  * microphone holds the rest up. `again`: loaded again from the start, unheard,
- * for what is missing. `failed`: it broke off. `whole`: loaded to the last word.
+ * for what is missing, or all of it because the person asked for that. `failed`: it broke off. `whole`: loaded to the last word.
  */
 export type Load = 'none' | 'more' | 'waits' | 'again' | 'failed' | 'whole'
 /**
@@ -21,7 +21,7 @@ export type Size = 'large' | 'small' | 'minimum'
 export type BarProps = { player: Player; size: Size; isWriting: boolean }
 
 /** What a press on the player asks for; `speed` alone is the next one. */
-export type Word = 'start' | 'again' | 'pause' | 'resume' | 'newest' | 'retry' | 'save' | 'speed'
+export type Word = 'start' | 'again' | 'pause' | 'resume' | 'newest' | 'retry' | 'reload' | 'save' | 'speed'
 export type Act = { n: number; word?: Word; to?: number; size?: Size; speed?: number; say?: string }
 /** The acts not surely heard yet: a post may replace the one before it. */
 export type Post = { id: string; acts: Act[] }

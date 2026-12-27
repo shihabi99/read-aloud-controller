@@ -7,7 +7,8 @@ const same = (what, got, want) => is(what, JSON.stringify(got) === JSON.stringif
 const CLEAR = 'rgba(0, 0, 0, 0)', shine = c => /^rgba\(141, 141, 141, 0\.1/.test(c)
 const whole = { status: 'replaying', at: 41, total: 94, load: 'whole' }
 const s = await open(player({ ...whole, isNewer: true }))
-for (const [word, act] of Object.entries({ Save: 'save', 'Speed 1×': 'speed', 'New reply': 'newest' })) {
+for (const [word, act] of Object.entries({ Save: 'save', 'Speed 1×': 'speed', 'New reply': 'newest', Reload: 'reload' })) {
+  if (word === 'Reload') { await s.give({ ...whole }); await wait(80) }
   const [x, y, w, h] = await s.at(word)
   await s.clear()
   const before = await s.back(word)
@@ -25,7 +26,7 @@ for (let i = 0; i < 20; i++) await s.give({ ...whole, at: 42 + i / 10, isNewer: 
 same('no sign is loaded anew through 20 redraws', await s.run('kept.every(e=>e.isConnected)+" "+lost'), 'true 0')
 is('the shine stays through them', shine(await s.back('Speed 1×')), await s.back('Speed 1×'))
 // Nothing takes another button's place, whatever the state.
-const places = () => s.run(`JSON.stringify(words().filter(e=>/^(Save|Speed|10 s|New reply|Size)/.test(e.textContent)).map(e=>{const r=e.parentElement.getBoundingClientRect();return e.textContent+' '+[r.x,r.y,r.width].map(Math.round)}))`)
+const places = () => s.run(`JSON.stringify(words().filter(e=>/^(Save|Speed|10 s|New reply|Size|Reload)/.test(e.textContent)).map(e=>{const r=e.parentElement.getBoundingClientRect();return e.textContent+' '+[r.x,r.y,r.width].map(Math.round)}))`)
 const spots = new Set()
 for (const now of [whole, { ...whole, isNewer: true }, { ...whole, isOther: true, status: 'done' }, { status: 'paused', load: 'waits' }, { status: 'paused', load: 'failed' }, { status: 'reading', load: 'none' }, { status: 'idle', at: 0, total: 0, load: 'none' }]) { await s.give(now); await wait(250); spots.add(await places()) }
 is('the buttons stay in their places in every state', spots.size === 1, [...spots].join(' / '))
@@ -57,9 +58,9 @@ is('the microphone sign while the microphone is on', await mic())
 await s.give({ status: 'paused', load: 'again' }); await wait(80)
 is('and none while it is only near', !(await mic()) && (await dots()) === 7)
 await s.give({ status: 'idle', at: 0, total: 0, load: 'none' }); await wait(80); await s.clear()
-await s.click(...await s.at('Save')); await s.click(...await s.at('New reply')); await s.click(back.x, back.y)
+await s.click(...await s.at('Save')); await s.click(...await s.at('New reply')); await s.click(...await s.at('Reload')); await s.click(back.x, back.y)
 const why = await s.acts()
-is('grey ones say why, and do not shine', why.length === 3 && why.every(a => a.say) && (await s.back('Save')) === CLEAR, why)
+is('grey ones say why, and do not shine', why.length === 4 && why.every(a => a.say) && (await s.back('Save')) === CLEAR, why)
 await s.give({ status: 'idle', at: 0, total: 0, load: 'none' }, { isWriting: true }); await wait(80); await s.clear(); await s.click(play.x, play.y)
 is('while Claude writes play says so', /still writing/.test((await s.acts())[0]?.say), await s.acts())
 // Speed held and pulled, with the mouse far outside the player: it shows at once, and stays in its place.
@@ -94,6 +95,18 @@ const [ux, uy] = await s.at('Speed 1.5×')
 await s.move(ux, uy); await s.press(ux, uy); await s.pull(ux, uy - 10); await s.pull(ux, uy + 10); await s.release(ux, uy + 10)
 await s.click(ux, uy); await s.give({ ...whole, speed: 1.75 })
 is('a click right after a pull shows its speed', /Speed 1\.75×/.test(await s.text()), await s.text())
+// Loaded again: seen at once, the place stays, and a second press does no more.
+await s.give({ status: 'paused', at: 41, total: 94, load: 'whole' }); await wait(120); await s.clear()
+await s.click(...await s.at('Reload'))
+is('Reload: the dots are there at once, the place stays', (await dots()) === 7 && /^0:41/.test(await s.text()), [await dots(), await s.text()])
+await s.click(...await s.at('Reload'))
+is('a second press only says so', JSON.stringify((await s.acts()).map(a => a.word ?? a.say)) === '["reload","It is being loaded again already."]', await s.acts())
+await s.give({ status: 'paused', at: 41, total: 94, load: 'again' }); await wait(80)
+is('and it goes on showing it', (await dots()) === 7 && /^0:41/.test(await s.text()), await s.text())
+await s.clear(); await s.click(play.x, play.y); same('Play while it loads again: goes on', await s.acts(), [{ word: 'resume' }])
+await s.give({ status: 'done', at: 94, total: 94, load: 'again' }); await wait(80); await s.clear(); await s.click(play.x, play.y); same('and at the end: from the start', await s.acts(), [{ word: 'again' }])
+await s.give({ status: 'reading', at: 9, total: 9, load: 'none' }); await wait(80); await s.clear(); await s.click(...await s.at('Reload'))
+is('grey while it loads for the first time, and says why', /still loading/.test((await s.acts())[0]?.say), await s.acts())
 // Keys belong to the message box.
 await s.clear(); await s.run('box.focus()'); await s.key(' ', 'Space', 32, ' '); await s.key('a', 'KeyA', 65, 'a'); await s.key('ArrowLeft', 'ArrowLeft', 37); await wait(60)
 is('keys go to the message, not to the player', (await s.run('box.textContent')).replace(/\u00a0/g, ' ') === ' a' && !(await s.acts()).length, await s.run('box.textContent'))

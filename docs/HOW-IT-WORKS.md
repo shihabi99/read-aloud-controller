@@ -106,6 +106,18 @@ conversation is in view.
   the new version, they disturb each other as before.
 - A host from 0.18 has only Ctrl+Shift+Space. The arrows work once every open conversation
   has loaded 0.19: closing and opening the app does it.
+- A host from before 0.23 does not know `reload`, and starts or goes on with the reply
+  instead. It works once every open conversation has loaded 0.23, in the same way.
+
+## Loading a reply again
+
+`reload` is for a reply that is over, whole or not. It goes the way of one that the
+microphone cut off: pressed again and read unheard into a second recording (`isAnew`). But
+that takes the place of the first only at its end (`[Tape]::Take`), and only if it is not
+much shorter than a whole one was. Meanwhile there is always a place or a replay, so the
+app itself is never heard, and `load` is 5 (2 while the microphone is on). Where nothing
+came of it the helper says `!kept` after its answer. If the person lets the app's own
+reading go on by hand meanwhile, that one is heard and recorded from there.
 
 ## How "New reply" is decided
 
@@ -119,5 +131,5 @@ cannot be reached any more while the newest of all is known.
 pressed), the answer, and then: `load` as above,
 `cut` the microphone ended the reading, `mic` held for the microphone or a call, `over`
 nothing is being read, `quiet` the app is turned down, `failed`, `tries`, `partial` the
-beginning or a piece is missing, `of` the reply on the recording, `key` Ctrl+Shift+Space is
+beginning or a piece is missing, `anew` it is being loaded again, `of` the reply on the recording, `key` Ctrl+Shift+Space is
 ours, `last` the newest reply. `find` is only the player looking, not a press.

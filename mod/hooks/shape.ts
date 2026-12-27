@@ -32,8 +32,10 @@ export const TIP = 16
 /** Narrower than these, the words leave the buttons, then only minimum fits. */
 const NARROW = 622
 const TIGHT = 400
+/** From here on the row under "More" has room for whole words. */
+export const ROOMY = 524
 
-export type Key = 'save' | 'speed' | 'back' | 'play' | 'forward' | 'new' | 'more' | 'size' | 'retry' | 'line'
+export type Key = 'save' | 'speed' | 'back' | 'play' | 'forward' | 'new' | 'more' | 'size' | 'retry' | 'reload' | 'line'
 export type Rect = { x: number; y: number; w: number; h: number }
 type Spot = Rect & { key: Key }
 type Dots = 'none' | 'moving' | 'waits' | 'failed'
@@ -86,7 +88,10 @@ export const shapeOf = (s: Look) => {
   const put = (key: Key, x: number, y: number, w: number, h = HIGH) => spots.push({ key, x, y, w, h })
 
   const from = (n ? 38 : 42) * room
-  const to = s.width - (n ? 82 : 166) * room
+  // "Reload" stands at the end of the line. Minimum has it under "More", and on the
+  // way there the line takes its place.
+  const beyond = (n ? 34 : 92) * (1 - drop)
+  const to = s.width - (n ? 82 : 166) * room - beyond
   const mid = top + (min ? mix(25 - room, 25, drop) : mix(25, 28, big))
   const barTop = mid - barHigh / 2
   const gap = n ? 8 : 12
@@ -111,15 +116,17 @@ export const shapeOf = (s: Look) => {
   const time: Rect | null = isNewUp || isCovered || isTimeAway ? null : { x: to - 52, y: mid - TIME / 2, w: 52, h: TIME }
 
   if (isOpen) {
-    const wide = s.width < 430 ? [58, 58, 72, 34] : [100, 120, 124, 71]
-    let x = s.width - wide.reduce((a, b) => a + b + 6, -6)
-    for (const [i, key] of (['back', 'forward', 'speed', 'save'] as const).entries()) {
+    const wide = s.width < 280 ? [54, 54, 64, 30, 30] : s.width < ROOMY ? [58, 58, 72, 34, 34] : [100, 120, 124, 84, 71]
+    const apart = s.width < 280 ? 2 : 6
+    let x = s.width - wide.reduce((a, b) => a + b + apart, -apart)
+    for (const [i, key] of (['back', 'forward', 'speed', 'reload', 'save'] as const).entries()) {
       put(key, x, 8, wide[i] ?? 0)
-      x += (wide[i] ?? 0) + 6
+      x += (wide[i] ?? 0) + apart
     }
   }
   const beside = n ? 40 : 76
   if (hasSides) {
+    put('reload', to + (n ? 6 : 8), mid - MID / 2, n ? 28 : 84, MID)
     put('save', 0, low, n ? 32 : 70)
     put('speed', n ? 34 : 76, low, n ? 72 : 124)
     const step = n ? 60 : 66

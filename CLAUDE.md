@@ -37,7 +37,13 @@ will see, not how it is built.
    every test and still failed here.
 6. Put the copy in the place of `mod/`, and write into `docs/HISTORY.md` what changed,
    and into `docs/WHY.md` what was decided.
-7. It is public on GitHub. Commit when asked, and push only on a clear yes: everybody
+7. **Bring `README.md` up to date, with every version**: it is what people see on GitHub.
+   The number at its end, and whatever they can now do, press or type.
+   `node workshop/check.mjs mod --only docs` must say GOOD: it compares the number, the
+   shortcuts and the words of `/read-aloud`. Whether the rest is still true you have to
+   read. The line "About" on GitHub is not in this folder: say so where it is old too,
+   and change it only on a yes (`gh repo edit --description`).
+8. It is public on GitHub. Commit when asked, and push only on a clear yes: everybody
    gets it, with the new number, at their next `plugin update`. Look through what you
    send for names, paths and words of a conversation first.
 
