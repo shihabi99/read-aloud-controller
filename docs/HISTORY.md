@@ -46,6 +46,7 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 
 ## Where one could go on
 
-One thing is open: the first second of a reply was clipped once, and why is not known (73). Ideas that were never asked
+The first second of a reply was clipped once, and why is not known; it was not seen again
+with 0.23.1 (73). Ideas that were never asked
 for, so ask first: other languages than English, more than one window, a picture of what
 is being read in the conversation.
