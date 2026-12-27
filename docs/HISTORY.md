@@ -32,6 +32,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.19.0** Shortcuts for back and forward, Ctrl+Shift+Alt+Left and Right (66).
 - **0.20.0** Speed can be held and pulled: up is faster, down is slower (67).
 - **0.21.0** The same sideways: right is faster, left is slower (68).
+- **0.22.0** Speed shows that it can be pulled: a sign, and color that fills it while it is
+  held (69). Chosen by the person on a drawing first.
 
 ## Where one could go on
 

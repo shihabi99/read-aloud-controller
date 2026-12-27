@@ -111,7 +111,7 @@ export const shapeOf = (s: Look) => {
   const time: Rect | null = isNewUp || isCovered || isTimeAway ? null : { x: to - 52, y: mid - TIME / 2, w: 52, h: TIME }
 
   if (isOpen) {
-    const wide = s.width < 430 ? [60, 60, 46, 44] : [104, 124, 92, 75]
+    const wide = s.width < 430 ? [60, 60, 70, 34] : [104, 124, 114, 75]
     let x = s.width - wide.reduce((a, b) => a + b + 6, -6)
     for (const [i, key] of (['back', 'forward', 'speed', 'save'] as const).entries()) {
       put(key, x, 8, wide[i] ?? 0)
@@ -120,8 +120,8 @@ export const shapeOf = (s: Look) => {
   }
   const beside = n ? 40 : 76
   if (hasSides) {
-    put('save', 0, low, n ? 44 : 80)
-    put('speed', (n ? 44 : 80) + 6, low, n ? 46 : 92)
+    put('save', 0, low, n ? 32 : 70)
+    put('speed', n ? 34 : 76, low, n ? 70 : 114)
     const step = n ? 60 : 66
     const off = (n ? 56 : 62) / 2 + (n ? 6 : 12)
     put('back', s.width / 2 - off - step, height - disc / 2 - HIGH / 2, step)

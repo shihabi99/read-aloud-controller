@@ -37,6 +37,9 @@ const WARN = 'error'
 /** As wide as "More": "Less" stands in the same place, and the dots beside it stay. */
 const MORE_WIDE = 36
 
+/** From the edge of Speed to its sign: it stays there, however wide the number is. */
+const SPEED_IN = 4
+
 const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry'] as const
 
 type Guess = { isPlaying: boolean; at: number; since: number; isStarting: boolean; hasBegun: boolean; by: number }
@@ -48,6 +51,8 @@ type Live = {
   pos: number
   pull: number
   grow: number
+  /** How far Speed is filled while it is held, 0 to 1. */
+  full: number
   hover: Key | null
   look: number | null
   down: Key | null
@@ -100,7 +105,7 @@ const begin = (props: BarProps): Live => {
 
   return {
     id: `${Date.now()}-${Math.random()}`, acts: [], count: 0,
-    size, pos: -1, pull: 0, grow: 0,
+    size, pos: -1, pull: 0, grow: 0, full: 0,
     hover: null, look: null, down: null, spot: null, hold: null, notch: null, pulled: null, isTold: false, isMore: false,
     guess: null, report: -1, heardAt: Date.now(), high: 0, wasFocused: false, frameAt: 0,
     frame: null, tick: null, tickMs: 0, tell: null,
@@ -166,10 +171,13 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
 
   // ---- what moves by itself
   const growTo = () => (live.spot !== null ? 5 : live.hover === 'line' ? 3 : 0)
+  const speedOf = () => live.pulled?.speed ?? player.speed
+  const fullTo = () => (live.notch ? Math.max(0, SPEEDS.indexOf(speedOf())) / (SPEEDS.length - 1) : live.full)
   const move = () => {
     if (surface.isMotionReduced) {
       live.pos = goalOf(live.size, live.pull, thinOf(surface.columns * CELL))
       live.grow = growTo()
+      live.full = fullTo()
     }
     if (surface.isMotionReduced || live.frame) return
     live.frameAt = Date.now()
@@ -179,11 +187,14 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       live.frameAt = now
       const goal = goalOf(live.size, live.pull, thinOf(surface.columns * CELL))
       const big = growTo()
+      const full = fullTo()
       live.pos += (goal - live.pos) * (1 - Math.exp(-gone / 70))
       live.grow += (big - live.grow) * (1 - Math.exp(-gone / 40))
-      if (Math.abs(goal - live.pos) < 0.004 && Math.abs(big - live.grow) < 0.1) {
+      live.full += (full - live.full) * (1 - Math.exp(-gone / 30))
+      if (Math.abs(goal - live.pos) < 0.004 && Math.abs(big - live.grow) < 0.1 && Math.abs(full - live.full) < 0.01) {
         live.pos = goal
         live.grow = big
+        live.full = full
         live.frame?.()
         live.frame = null
       }
@@ -214,7 +225,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     // The window became narrow or wide.
     else if (live.pos !== goal) move()
   }
-  const speed = live.pulled?.speed ?? player.speed
+  const speed = speedOf()
   const now = nowOf(live, props)
   const isTelling = live.hold !== null || live.isTold
   const shape = shapeOf({
@@ -341,7 +352,10 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       live.hover = part
       if (part === 'line' && now.has) live.spot = shareAt(shape, x) * now.total
       if (part === 'size' && thin !== 2) live.hold = { from, y: from, isDrag: false }
-      if (part === 'speed') live.notch = { x, y: from, isDrag: false }
+      if (part === 'speed') {
+        live.notch = { x, y: from, isDrag: false }
+        live.full = fullTo()
+      }
       return glide()
     }
     if (e.type === 'move') {
@@ -389,7 +403,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     }
     const steps = Math.trunc(far / NOTCH)
     if (!steps) return
-    const was = SPEEDS.indexOf(live.pulled?.speed ?? player.speed)
+    const was = SPEEDS.indexOf(speedOf())
     const goal = was + steps
     const to = Math.max(0, Math.min(SPEEDS.length - 1, goal))
     // What is over counts for the next step; far over the end it does not, so
@@ -445,7 +459,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     words.forward = 'Forward 10 s'
     words.save = 'Save'
   }
-  const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', more: 'more', size: 'size' }
+  const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', speed: 'speed', more: 'more', size: 'size' }
 
   // Every sign in both its colors is there all along, and one of them shown: a
   // newly loaded drawing would blink.
@@ -470,7 +484,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     )
 
     return (
-      <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} alignItems="center" justifyContent="center" gap={6 / CELL} overflow="hidden">
+      <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} paddingLeft={key === 'speed' ? SPEED_IN / CELL : 0} alignItems="center" justifyContent={key === 'speed' ? 'flex-start' : 'center'} gap={6 / CELL} overflow="hidden">
         {key === 'play' && (['play', 'pause'] as const).map(one => draw(one, isGrey, Math.round(r.h * 0.64), (one === 'pause') === now.isPlaying))}
         {key === 'new' && <Box width={8 / CELL} height={8 / ROW} flexShrink={0} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
         {key === 'retry' && shape.thin === 2 && <Svg source={signOf('retry', 'warn')} alt="Try again" width={14} height={14} />}
@@ -500,6 +514,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const tipWide = 14 + tipWords.length * 7.2
   const tipLeft = tip === null ? 0 : Math.max(0, Math.min(width - tipWide, line.x + tip * line.w - tipWide / 2))
   const { sign, dots } = shape
+  const held = live.notch ? shape.spots.find(s => s.key === 'speed') : undefined
   const isDotted = dots.w > 0 && (now.dots === 'moving' || now.dots === 'waits')
   const isWaiting = now.dots === 'waits'
   const dotCount = dots.w < 40 ? 3 : 7
@@ -528,6 +543,10 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       </Box>
       <Box {...place(shape.time ?? shape.clock)} display={shape.time ? 'flex' : 'none'} borderStyle="single" borderColor={isWhole ? ORANGE : NOTHING} backgroundColor={isWhole ? '#d977572e' : NOTHING} padding={0} alignItems="center" justifyContent="center">
         <Text weight="medium" tabular wrap="clip" dimColor={!isWhole}>{time(now.total)}</Text>
+      </Box>
+      {/* Under the button, not in it: there it would lie over the words. */}
+      <Box {...place(held ?? shape.clock)} display={held ? 'flex' : 'none'} borderStyle="single" borderColor={NOTHING} padding={0} overflow="hidden">
+        <Box position="absolute" left={0} top={0} width={((held?.w ?? 0) * live.full) / CELL} height={HIGH / ROW} backgroundColor="#d9775773" />
       </Box>
       {BUTTONS.map(key => button(key, shape.spots.find(s => s.key === key)))}
       {sign && (
