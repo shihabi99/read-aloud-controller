@@ -30,8 +30,8 @@ const REACH = 2
 /** The height of the time above the line. */
 export const TIP = 16
 /** Narrower than these, the words leave the buttons, then only minimum fits. */
-const NARROW = 600
-const TIGHT = 396
+const NARROW = 622
+const TIGHT = 400
 
 export type Key = 'save' | 'speed' | 'back' | 'play' | 'forward' | 'new' | 'more' | 'size' | 'retry' | 'line'
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -111,7 +111,7 @@ export const shapeOf = (s: Look) => {
   const time: Rect | null = isNewUp || isCovered || isTimeAway ? null : { x: to - 52, y: mid - TIME / 2, w: 52, h: TIME }
 
   if (isOpen) {
-    const wide = s.width < 430 ? [60, 60, 70, 34] : [104, 124, 114, 75]
+    const wide = s.width < 430 ? [58, 58, 72, 34] : [100, 120, 124, 71]
     let x = s.width - wide.reduce((a, b) => a + b + 6, -6)
     for (const [i, key] of (['back', 'forward', 'speed', 'save'] as const).entries()) {
       put(key, x, 8, wide[i] ?? 0)
@@ -121,7 +121,7 @@ export const shapeOf = (s: Look) => {
   const beside = n ? 40 : 76
   if (hasSides) {
     put('save', 0, low, n ? 32 : 70)
-    put('speed', n ? 34 : 76, low, n ? 70 : 114)
+    put('speed', n ? 34 : 76, low, n ? 72 : 124)
     const step = n ? 60 : 66
     const off = (n ? 56 : 62) / 2 + (n ? 6 : 12)
     put('back', s.width / 2 - off - step, height - disc / 2 - HIGH / 2, step)

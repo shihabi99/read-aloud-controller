@@ -37,9 +37,6 @@ const WARN = 'error'
 /** As wide as "More": "Less" stands in the same place, and the dots beside it stay. */
 const MORE_WIDE = 36
 
-/** From the edge of Speed to its sign: it stays there, however wide the number is. */
-const SPEED_IN = 4
-
 const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry'] as const
 
 type Guess = { isPlaying: boolean; at: number; since: number; isStarting: boolean; hasBegun: boolean; by: number }
@@ -484,7 +481,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     )
 
     return (
-      <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} paddingLeft={key === 'speed' ? SPEED_IN / CELL : 0} alignItems="center" justifyContent={key === 'speed' ? 'flex-start' : 'center'} gap={6 / CELL} overflow="hidden">
+      <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} alignItems="center" justifyContent="center" gap={6 / CELL} overflow="hidden">
         {key === 'play' && (['play', 'pause'] as const).map(one => draw(one, isGrey, Math.round(r.h * 0.64), (one === 'pause') === now.isPlaying))}
         {key === 'new' && <Box width={8 / CELL} height={8 / ROW} flexShrink={0} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
         {key === 'retry' && shape.thin === 2 && <Svg source={signOf('retry', 'warn')} alt="Try again" width={14} height={14} />}

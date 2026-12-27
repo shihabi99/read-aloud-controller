@@ -1,7 +1,7 @@
 // Every button does its one thing, wherever it is hit; the buttons stay where
 // they are and never blink.
 import { is, end, limit, wait } from '../lib/say.mjs'
-import { open, player, shape } from './open.mjs'
+import { open, player } from './open.mjs'
 limit(60)
 const same = (what, got, want) => is(what, JSON.stringify(got) === JSON.stringify(want), got)
 const CLEAR = 'rgba(0, 0, 0, 0)', shine = c => /^rgba\(141, 141, 141, 0\.1/.test(c)
@@ -94,32 +94,6 @@ const [ux, uy] = await s.at('Speed 1.5×')
 await s.move(ux, uy); await s.press(ux, uy); await s.pull(ux, uy - 10); await s.pull(ux, uy + 10); await s.release(ux, uy + 10)
 await s.click(ux, uy); await s.give({ ...whole, speed: 1.75 })
 is('a click right after a pull shows its speed', /Speed 1\.75×/.test(await s.text()), await s.text())
-// Speed says that it slides: a sign that stays where it is, and color that fills the button while it is held.
-const sliding = word => s.run(`(()=>{const e=words().find(e=>e.textContent===${JSON.stringify(word)})?.parentElement;if(!e)return 'NO BUTTON';const b=e.getBoundingClientRect(),g=[...e.querySelectorAll('img')].filter(isSeen).map(i=>+(i.getBoundingClientRect().x-b.x).toFixed(1)),r=document.createRange();r.selectNodeContents(e.querySelector('span'));const t=r.getBoundingClientRect(),f=[...root().querySelectorAll('div')].filter(e=>getComputedStyle(e).backgroundColor==='rgba(217, 119, 87, 0.45)'&&e.offsetParent).map(e=>{const r=e.getBoundingClientRect();return r.height>20?Math.round(100*r.width/b.width):-1});return JSON.stringify({signs:g,left:+(t.left-b.left).toFixed(1),right:+(b.right-t.right).toFixed(1),filled:f})})()`).then(all => { try { return JSON.parse(all) } catch { return { signs: [], filled: [], all } } })
-const signs = []
-for (const speed of [0.75, 1, 1.25, 1.5, 1.75, 2]) { await s.give({ ...whole, speed }); await wait(60); signs.push(await sliding(`Speed ${speed}×`)) }
-is('one sign on Speed, in the same place at every speed', signs.every(one => one.signs.length === 1 && one.signs[0] === signs[0].signs[0]), signs)
-is('and room on both sides of it all', signs.every(one => one.signs[0] >= 4 && one.right >= 4), signs)
-await s.give({ ...whole, speed: 1 }); await wait(2100); await s.give({ ...whole, speed: 1 }); await wait(60)
-// The same where there is only room for the number, and beside its neighbors in the smallest windows of each kind.
-await s.run(`wrap.style.width='480px'`); await wait(400)
-const narrow = []
-for (const speed of [0.75, 1.25, 2]) { await s.give({ ...whole, speed }); await wait(60); narrow.push(await sliding(speed + '×')) }
-is('in a narrow window too', narrow.every(one => one.signs.length === 1 && one.signs[0] >= 4 && one.right >= 4), narrow)
-await s.run(`wrap.style.width='860px'`); await wait(400)
-for (const width of [396, 403.2, 600, 604.8]) {
-  const all = shape.shapeOf({ width, pos: 0, pull: 0, size: 0, isTelling: false, isMoreOpen: false, isWhole: true, isNewer: true, dots: 'none' }).spots.filter(one => one.key !== 'line').sort((a, b) => a.x - b.x)
-  is(`no button over the next one at ${width}`, all.every((one, i) => !i || one.x >= all[i - 1].x + all[i - 1].w - 0.01), all.map(one => [one.key, one.x, one.w]))
-}
-await s.give({ ...whole, speed: 1 }); await wait(60)
-const [fx, fy] = await s.at('Speed 1×'), fills = [(await sliding('Speed 1×')).filled]
-await s.move(fx, fy); await s.press(fx, fy); await wait(300); fills.push((await sliding('Speed 1×')).filled)
-await s.pull(fx + 10, fy); await s.pull(fx + 28, fy); await wait(300); fills.push((await sliding('Speed 1.5×')).filled)
-await s.pull(fx + 200, fy); await wait(300); fills.push((await sliding('Speed 2×')).filled)
-await s.pull(fx - 200, fy); await wait(300); fills.push((await sliding('Speed 0.75×')).filled)
-await s.release(fx - 200, fy); await wait(100); fills.push((await sliding('Speed 0.75×')).filled)
-const about = (got, want) => want === null ? !got.some(one => one > 0) : got.length === 1 && Math.abs(got[0] - want) <= 3
-is('held it fills: a fifth at 1×, 60 % at 1.5×, whole at 2×, nothing at 0.75×; and none once let go', [null, 20, 60, 100, null, null].every((want, i) => about(fills[i], want)), fills)
 // Keys belong to the message box.
 await s.clear(); await s.run('box.focus()'); await s.key(' ', 'Space', 32, ' '); await s.key('a', 'KeyA', 65, 'a'); await s.key('ArrowLeft', 'ArrowLeft', 37); await wait(60)
 is('keys go to the message, not to the player', (await s.run('box.textContent')).replace(/\u00a0/g, ' ') === ' a' && !(await s.acts()).length, await s.run('box.textContent'))

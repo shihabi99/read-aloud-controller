@@ -17,7 +17,7 @@ for (const [no, size] of shape.SIZES.entries()) {
   const s = await open(player({}, { size }), { calm: true, dark: no !== 1 })
   await s.run(LOOK)
   // The band takes 24 of each width; words go below 600, large below 396. All in the page: two pictures of the screen for each.
-  const all = [1200, 860, 626, 622, 500, 422, 418, 340, 270, 240].flatMap(width => Object.entries(states).map(([name, now], i) => ({ width, name, props: player({ ...now, report: width * 10 + i }, { size }) })))
+  const all = [1200, 860, 656, 646, 626, 622, 500, 422, 418, 340, 270, 240].flatMap(width => Object.entries(states).map(([name, now], i) => ({ width, name, props: player({ ...now, report: width * 10 + i }, { size }) })))
   const bad = JSON.parse(await s.run(`(async()=>{const next=n=>new Promise(r=>requestAnimationFrame(()=>n>1?next(n-1).then(r):r())),bad=[];for(const one of ${JSON.stringify(all)}){wrap.style.width=one.width+'px';give(one.props);await next(2);let out=JSON.parse(look());for(let i=0;out.length&&i<5;i++){await next(3);out=JSON.parse(look())}if(out.length)bad.push(one.width+' '+one.name+': '+out.join('; '))}return JSON.stringify(bad)})()`))
   is(`${size}: ${all.length} layouts, nothing cut off, over another or outside`, !bad.length, bad.slice(0, 6).join(' / '))
   await s.run(`wrap.style.width='860px'`)

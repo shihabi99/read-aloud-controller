@@ -34,6 +34,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.21.0** The same sideways: right is faster, left is slower (68).
 - **0.22.0** Speed shows that it can be pulled: a sign, and color that fills it while it is
   held (69). Chosen by the person on a drawing first.
+- **0.22.1** The words on Speed stand in the middle, and none is cut off where the letters
+  are wider (70, 71). The words leave the buttons in windows a little less narrow.
 
 ## Where one could go on
 
