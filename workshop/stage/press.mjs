@@ -106,9 +106,7 @@ is('and it goes on showing it', (await dots()) === 7 && /^0:41/.test(await s.tex
 await s.clear(); await s.click(play.x, play.y); same('Play while it loads again: goes on', await s.acts(), [{ word: 'resume' }])
 await s.give({ status: 'done', at: 94, total: 94, load: 'again' }); await wait(80); await s.clear(); await s.click(play.x, play.y); same('and at the end: from the start', await s.acts(), [{ word: 'again' }])
 await s.give({ status: 'reading', at: 9, total: 9, load: 'none' }); await wait(80); await s.clear(); await s.click(...await s.at('Reload'))
-same('Reload while it still comes in: asked for', await s.acts(), [{ word: 'reload' }]); is('and it stands at zero at once, with the dots', (await dots()) === 7 && /^0:00/.test(await s.text()), [await dots(), await s.text()])
-await s.give({ status: 'paused', at: 9, total: 9, load: 'waits' }); await wait(80); await s.clear(); await s.click(...await s.at('Reload'))
-is('grey while the microphone holds it up, and says why', /microphone/.test((await s.acts())[0]?.say), await s.acts())
+is('grey while it loads for the first time, and says why', /still loading/.test((await s.acts())[0]?.say), await s.acts())
 // Keys belong to the message box.
 await s.clear(); await s.run('box.focus()'); await s.key(' ', 'Space', 32, ' '); await s.key('a', 'KeyA', 65, 'a'); await s.key('ArrowLeft', 'ArrowLeft', 37); await wait(60)
 is('keys go to the message, not to the player', (await s.run('box.textContent')).replace(/\u00a0/g, ' ') === ' a' && !(await s.acts()).length, await s.run('box.textContent'))

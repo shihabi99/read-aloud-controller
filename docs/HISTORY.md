@@ -43,8 +43,10 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   that a button changed: a click on the app's own speaker button is noticed by itself (65),
   and what is told late of the reply before does not count for the new one (75). The log says
   when the first sound came.
-- **0.24.0** Reload works also while a reply still comes in: it starts over from zero.
-  Where the app loses its connection for some seconds, nothing of a reply is lost any more (76).
+- **0.24.0** (never on GitHub by itself) Reload also while a reply still comes in. It needed
+  another reply in the page, which there mostly is not. Where the app loses its connection
+  for some seconds, nothing of a reply is lost any more (76).
+- **0.24.1** Reload waits again until all of a reply is loaded. The rest of 0.24.0 stays.
 
 ## Where one could go on
 

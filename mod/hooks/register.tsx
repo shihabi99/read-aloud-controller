@@ -29,7 +29,7 @@ const NO_BUTTON =
   'No Read aloud button is loaded right now. It appears once a reply has finished.'
 const TOO_FAR = 'The new reply is too far away. Scroll down to it, then press New reply again.'
 const NOT_HERE = 'This reply is not in the page right now. Scroll to it, then press Reload again.'
-const NOT_OVER = 'It cannot start over right now. Scroll until this reply and another finished one are near, then press Reload again. In a voice call it does not work.'
+const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
 const KEPT = 'It could not be loaded again. The sound from before is still here.'
 const STILL_LOADING =
   'The microphone is holding up the rest of this reply. It goes on loading once the microphone is off.'
@@ -366,19 +366,13 @@ const act = ($: EngineInterface, what: string | (() => string), by = ''): Promis
   return done
 }
 
-/** Loads the reply again; the old sound stays until the new one is all there. One that
- *  still comes in starts over from its first word. */
+/** Loads the reply again; the old sound stays until the new one is all there. */
 const reload = async ($: EngineInterface, by = ''): Promise<string> => {
   if (latest.total <= 0) return act($, () => '', by).then(() => 'There is nothing to load again yet.')
-  let before = 0
-  const isComing = () => latest.status === 'reading' || latest.load === 'more'
-  const problem = await act($, () => {
-    before = latest.total
-    return 'reload'
-  }, by)
+  const problem = await act($, 'reload', by)
   if (problem === NO_BUTTON) return NOT_HERE
 
-  return problem || (isComing() && latest.total >= before ? NOT_OVER : '')
+  return problem || (latest.status === 'reading' || latest.load === 'more' ? NOT_YET : '')
 }
 
 /** Of several presses of play and pause in a row only the last one counts. */

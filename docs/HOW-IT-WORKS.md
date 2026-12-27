@@ -117,15 +117,7 @@ conversation is in view.
 
 ## Loading a reply again
 
-`reload` for a reply the app still reads, or holds paused (`Get-Over`): the button of another
-reply in the page is pressed with the app turned down, until the own one says "Read aloud"
-again; then that is pressed, and all goes on as for a new reply. If the row has left the
-page by then, the other one is paused, and the old sound stays as far as it went. Where it
-cannot be done nothing is pressed: the player sees by the length that it did not start over,
-and says so. A host from 0.23 answers in that way always, until every open conversation has
-loaded 0.24.
-
-For a reply that is over, whole or not, it goes the way of one that the
+`reload` is for a reply that is over, whole or not. It goes the way of one that the
 microphone cut off: pressed again and read unheard into a second recording (`isAnew`). But
 that takes the place of the first only at its end (`[Tape]::Take`), and only if it is not
 much shorter than a whole one was. Meanwhile there is always a place or a replay, so the

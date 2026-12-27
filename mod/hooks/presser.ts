@@ -11,8 +11,7 @@ import { TAPE_SOURCE } from './tape'
 //   new            read the reply in view from its start, whatever was held
 //   newest         read the reply that came since, else another one in view
 //   retry          load on after a failure; what is loaded goes on playing
-//   reload         one that still comes in: start it over from its first word, heard.
-//                  Else load the whole reply again; the old sound stays, to be heard, until
+//   reload         load the whole reply again; the old sound stays, to be heard, until
 //                  the new one is all there
 //   seek <second>  go to that second of what was heard
 //   move <seconds> back or forward from where the sound is
@@ -190,10 +189,10 @@ public static class Ear {
   // Our own presses, and when. Windows may tell of a start later than a look
   // finds it: the look counts then, and what is told of it afterwards does not.
   static readonly System.Collections.Generic.Dictionary<string, DateTime> pushed = new System.Collections.Generic.Dictionary<string, DateTime>();
-  static string last = ~~, found = ~~, own = ~~; static DateTime ownAt;
+  static string last = ~~, found = ~~;
   // From then on it is that one whose end counts: what is told late of the reply
   // before would else keep the first words of this one off the tape.
-  public static void Push(string id, object one) { lock (idle) { own = id; ownAt = pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
+  public static void Push(string id, object one) { lock (idle) { pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
   // Whether the button says so still, or something newer: then what is told is past.
   static bool IsPast(object one, bool isStart) { try { string now = (one as AutomationElement).Current.Name; return isStart ? now.StartsWith(~Read aloud~) : now == ~Pause~ || now == ~Stop~; } catch { return false; } }
   static readonly System.Collections.Generic.HashSet<string> idle = new System.Collections.Generic.HashSet<string>();
@@ -225,7 +224,7 @@ public static class Ear {
     string name = e.NewValue as string; if (name == null) return;
     if (name == ~Stop~ && IsKnown(Id(sender))) name = ~Pause~;
     if (name == ~Pause~) { string id = Id(sender); if (id == found) { found = ~~; return; } if (IsPast(sender, true)) { lock (idle) pushed.Remove(id); return; } Begun(id, sender as AutomationElement); StartedAt = DateTime.UtcNow; Mic.Wake(); }
-    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (name != ~Resume~ && id == own && (DateTime.UtcNow - ownAt).TotalSeconds < 10 && IsPast(sender, false)) return; if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
+    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
     else if (IsMic(name)) BusyAt = DateTime.UtcNow;
     else if (name != ~Dictate~) return;
     Console.Out.WriteLine(~!~); Console.Out.Flush();
@@ -774,7 +773,7 @@ function Start-Replay([double]$from) {
 }
 # Reads the target aloud. What was held is let go only once the app has taken
 # the press.
-function Start-New($scene, [int]$hush = 0) {
+function Start-New($scene) {
   if (-not $scene.Target) { return 'none' }
   $key = Get-Key $scene.Target
   $wasOn = $hasTape -and [Tape]::IsOn
@@ -790,7 +789,6 @@ function Start-New($scene, [int]$hush = 0) {
   $script:isIgnored = $false
   $script:from = $key
   Reset-Cut
-  if ($hush) { Start-Sleep -Milliseconds $hush }
   Set-Loud
   return 'reading'
 }
@@ -1112,48 +1110,14 @@ function Get-Retried([bool]$isReplaying) {
   $script:isWaiting = -not $script:isFailed -and $script:at -ge [Tape]::Total - 0.3
   return 'paused'
 }
-# Starts a reply over that the app has not read to its end. The app's button for it can
-# only pause and go on; it lets go of it where another reply is started. So that is done
-# for a moment, with the app turned down, and then this one is read from its first word.
-# Not without another reply in the page, nor in a call, where nothing is turned down.
-function Get-Over($scene, [bool]$isReplaying) {
-  $own = if ($scene.Pause) { $scene.Pause } else { $scene.Resume }
-  if ((Test-Missing) -or -not $scene.CanLoad -or (Get-Read $own) -cne $script:from) { return Get-Found $isReplaying }
-  $but = $null
-  foreach ($one in $scene.Others) { $key = Get-Name $one; if ($key -cmatch $script:named -and $key -cnotlike 'spoken:*' -and $key -cne $script:from) { $but = $one } }
-  if (-not $but -or -not (Set-Quiet)) { return Get-Found $isReplaying }
-  Push-Start $but
-  $until = [DateTime]::UtcNow.AddSeconds(2.5)
-  do {
-    Start-Sleep -Milliseconds 30
-    $scene = Read-Scene
-    $own = Find-Own $scene
-  } while (-not $own -and [DateTime]::UtcNow -lt $until)
-  # What the other one may have begun to say is over before the app is turned up.
-  if ($own) { $scene.Target = $own; return Start-New $scene 150 }
-  # The app did not take the press: it reads on, or stays paused.
-  $now = if ($scene.Pause) { $scene.Pause } else { $scene.Resume }
-  if ($now -and (Get-Name $now) -ceq $script:from) { return Get-Found $isReplaying }
-  # Another page, with neither of them: the other one is waited out unheard, as after /clear.
-  if (-not $scene.Pause) { $key = Get-Key $but; Clear-All; $script:ignored = $key; return 'none' }
-  # Its row has left the page meanwhile: what was loaded stays.
-  Push-Button $scene.Pause
-  Start-Sleep -Milliseconds 100
-  if (-not $isReplaying -and $null -eq $script:at) { $script:at = [Tape]::Total }
-  $script:isPartial = $true
-  Set-Over $false
-  if ($isReplaying) { return 'replaying' }
-  return 'paused'
-}
-# Loads a reply again that was read to its end, or as far as the app went; one the
-# app is reading still is started over. While the microphone
+# Loads a reply again that was read to its end, or as far as the app went. Not one
+# the app is reading still: that has no button to begin it anew. While the microphone
 # or a call is on it waits for that, like one that was cut off.
 function Get-Reloaded([bool]$isReplaying) {
   if ($script:isFailed) { return Get-Retried $isReplaying }
   $scene = Find-Scene
   if (Test-Begun) { return Get-Found $isReplaying }
-  if (-not $hasTape -or [Tape]::Total -lt 0.5 -or ($script:isOver -and ($scene.Pause -or $scene.Resume))) { return Get-Found $isReplaying }
-  if (-not $script:isOver) { if ($scene.Pause -or $scene.Resume) { return Get-Over $scene $isReplaying }; return Get-Found $isReplaying }
+  if (-not $hasTape -or [Tape]::Total -lt 0.5 -or -not $script:isOver -or $scene.Pause -or $scene.Resume) { return Get-Found $isReplaying }
   if (-not (Find-Own $scene)) { return 'none' }
   $script:wasWhole = $script:isWhole
   $script:wasPartial = $script:isPartial
