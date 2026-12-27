@@ -1,0 +1,58 @@
+# What was decided, and why
+
+## What the player is for
+
+Reading along by ear. The app's own button stands under each reply: to stop it one had
+to scroll there, and it cannot go back, jump, or change speed while it reads.
+
+## Decisions about what it does
+
+| Decision | Why |
+|---|---|
+| **Only the app's own voice.** No Windows voice | The first version had a Windows voice and was refused: Claude's voice is better, and the app has one already |
+| It presses the app's own button | There is no other way in for a mod: the app offers none for its Read aloud |
+| A pause goes on loading | Asked for: "as YouTube does". The app cannot, so it reads on unheard |
+| Paused at the microphone, and going on by itself after it | Else the microphone ends the reading for good |
+| In a voice call it never turns the app down | Claude must be heard in the call |
+| What was said in a call is no "New reply" | One has just heard it |
+| A finished reply is played from the recording | It was loaded once, there is no reason to load it again |
+| New reply is a button of its own, and never starts by itself | Before, the main button changed its meaning: people pressed it and heard something else |
+| **Ctrl+Shift+Space**, in every program | Asked for: one simple combination, not used in Claude. Space or the arrows alone would write into the message. While the player is hidden, the combination is free again |
+| Nothing is written to disk except on Save, and no words into the log | It is somebody's conversation |
+
+## Decisions about how it looks
+
+| Decision | Why |
+|---|---|
+| Above the message box | A floating button was cut off by the glow of a voice call, and one that can be dragged got lost. The top bar has no place for mods |
+| **Buttons never move and never blink** | They did, and one missed them. What is not there is hidden, but keeps its place |
+| One main button that changes, not two | Two for the same thing were confusing |
+| Low, with no empty space around it | It must not take room from the conversation |
+| Three sizes; one button, pressed and dragged | Small and narrow windows; minimum has no sound picture. The size, the speed and hiding it are remembered |
+| Quiet main button, white on dark and dark on light, like the app's microphone button | An orange one was too loud. Orange is only for where the sound is |
+| Round line ends, and a circle that grows under the mouse | Square ones looked unfinished |
+| The time shows above the line under the mouse; the time on the left stays | Beside it, the numbers pushed each other |
+| Dots while it loads, a clear sign once all is there | Asked for more than once: one must see when the whole reply is there |
+| Plain words on buttons | "Read new", "Replay", "Load" were not understood |
+
+## Tried and refused, or not possible
+
+- A Windows voice, a draggable button, a button in the top bar, two main buttons.
+- Loading faster than the app reads, or jumping to what was never read: the app sends
+  the sound as it reads.
+- Changing the app's own files: never. An update would undo it, and it is not ours.
+- Several app windows with the same conversation, and other languages than English: not
+  built. Nobody needed them yet.
+- Not tested, only thought through: the computer going to sleep, the sound device
+  going away.
+
+## Decisions about how it is built
+
+| Decision | Why |
+|---|---|
+| Every mistake gets a test before it is fixed | The same mistakes kept coming back, and each round cost the person much time |
+| Tests on a stand-in app with a tone nobody hears | A test may never disturb the real app, its volume or the person |
+| A look at the real page before a version counts as good | The stand-in has only what somebody met before. 0.17.2 passed all tests and failed on the real page |
+| Each version is kept whole | One can always go back |
+| "Installed" is said only once it was seen running | It was said too early once: the version lay in the wrong folder |
+| Windows tells of a change; it is not asked for every moment | A look at the whole page takes time. At rest it looks every 15 s, only as a net |

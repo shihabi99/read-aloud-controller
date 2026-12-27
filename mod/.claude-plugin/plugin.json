@@ -1,0 +1,6 @@
+{
+  "name": "read-aloud-control",
+  "version": "0.17.3",
+  "description": "A player above the message box for the app's own Read aloud, in three sizes: play, pause, jump along the line, speed, save, and the new reply when one comes. Ctrl+Shift+Space plays and pauses in any program",
+  "types": "./types/index.d.ts"
+}

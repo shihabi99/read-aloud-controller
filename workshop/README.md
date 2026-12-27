@@ -1,0 +1,63 @@
+# The workshop of the Read aloud player
+
+One command says whether a version of the player is good. It makes no sound and does
+not touch the real app. The commands here are for this folder; from the folder above
+it is `node workshop/check.mjs mod`.
+
+It needs Node 22 or newer, Microsoft Edge, and TypeScript (it comes with VS Code or
+Cursor), all on Windows. At its first run it makes the stand-in for the app, and takes
+the app's drawing code from the installed app, into
+`~/.claude/read-aloud-control-parts`. That code belongs to the app: it is not to be
+passed on with this folder. Where the app draws in a new way, the four tests of the
+looks cannot run, and the last line says so (NOT RUN): then bring `DRAWING` and
+`runtime()` in `stage/keep.mjs` up to date.
+
+**Check** (about three minutes; `--quick`: the most telling tests, under half a minute):
+
+    node check.mjs <mod folder>
+
+The last line says GOOD or BAD; above it is what is bad and why. "shaky" means:
+failed while others ran, good alone. If the same test is shaky often, look at it.
+`--only tail,day` runs these alone and shows all they say.
+
+**Install** (checks everything first, and keeps a copy of each version):
+
+    node install.mjs <mod folder>
+
+The app loads the mod only from the folder of the conversation it is in, and that
+folder changes when the conversation is taken up again from an earlier message:
+the player is gone then. Load the skill `plugin-authoring` in the conversation
+first, or the app does not look into its folder. One turn later, see that it runs:
+
+    node install.mjs --running
+
+A version number is used once: a changed mod needs a new one in
+`.claude-plugin/plugin.json`.
+
+**Go back** to an older version:
+
+    node install.mjs --back 0.16.1
+
+**After an update of the app**, see whether its page is still built as the player
+expects. This only reads, and is best done while a finished reply is in view:
+
+    node look.mjs [<mod folder>]
+
+**Before a version is called good, see it on the real page too**: this look, with
+Claude at rest, must say "ok" for "the helper knows the newest reply by its name".
+All tests were good on 0.17.2, and still it did not: the pretend page has only the
+kinds of names somebody has met before. `install.mjs --running` says it as well.
+
+**A new bug**: write it into BUGS.md first, with a test that shows it. Run that
+test on the broken version: it must say BAD. Then fix the mod. Take the cheapest
+place that can show it:
+
+- `control.test.tsx`: the player's own logic. Put the same file into the mod's `tests`.
+- `stage/`: how it looks and takes the mouse, drawn with the app's own code.
+- `helper/`: the part that talks to Windows, without a page.
+- `lab/`: the same part on a stand-in for the app, with a voice nobody hears.
+
+A new test file also needs its line in the list at the top of `check.mjs`.
+
+`keys.mjs` tries the shortcut with the real keyboard. It takes the keyboard for a
+moment, so the check never runs it: only by hand, when nobody types.

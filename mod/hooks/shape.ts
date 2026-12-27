@@ -1,0 +1,188 @@
+import type { Load, Size } from '../types'
+
+// Where every part of the player is, in pixels at the app's normal text size:
+// at each of the three sizes and at any point between them.
+
+export const SIZES: readonly Size[] = ['large', 'small', 'minimum']
+const NAMES = ['Large', 'Small', 'Minimum'] as const
+/** A cell of the app's text: its width and its height. */
+export const CELL = 8.4
+export const ROW = 20
+/** The app counts the spacing around a box in half rows. */
+export const HALF_ROW = 10
+/** How far the player reaches into the edge the app leaves around it: the time
+ *  above the line shows there, and no empty strip is needed for it. */
+export const OVER = 14
+export const UNDER = 6
+/** The heights of the three sizes. */
+export const HEIGHTS = [82, 66, 39] as const
+const MORE_ROW = 34
+/** How high the buttons are, and what stands beside the line. */
+export const HIGH = 28
+const MID = 22
+const TIME = 20
+/** From the line to the dots: the circle at its end does not touch the first one. */
+const DOTS_GAP = 12
+/** How far a press above or below a button lower than the others still counts. */
+const REACH = 2
+/** The height of the time above the line. */
+export const TIP = 16
+/** Narrower than these, the words leave the buttons, then only minimum fits. */
+const NARROW = 600
+const TIGHT = 396
+
+export type Key = 'save' | 'speed' | 'back' | 'play' | 'forward' | 'new' | 'more' | 'size' | 'retry' | 'line'
+export type Rect = { x: number; y: number; w: number; h: number }
+type Spot = Rect & { key: Key }
+type Dots = 'none' | 'moving' | 'waits' | 'failed'
+/** 0: room for words; 1: signs only; 2: room for minimum alone. */
+type Thin = 0 | 1 | 2
+
+export const thinOf = (width: number): Thin => (width >= NARROW ? 0 : width >= TIGHT ? 1 : 2)
+
+/** The size it glides to: 0 large, 1 small, 2 minimum; a bit further while pulled. */
+export const goalOf = (size: number, pull: number, thin: Thin): number =>
+  thin === 2 ? 2 : Math.max(0, Math.min(2, size + pull * 0.4))
+
+type Look = {
+  width: number
+  pos: number
+  pull: number
+  size: number
+  isTelling: boolean
+  isMoreOpen: boolean
+  isWhole: boolean
+  isNewer: boolean
+  dots: Dots
+}
+
+const mix = (a: number, b: number, k: number) => a + (b - a) * k
+
+export const dotsOf = (load: Load, isComing: boolean): Dots =>
+  load === 'failed' ? 'failed' : load === 'waits' ? 'waits' : load !== 'whole' && (isComing || load === 'more' || load === 'again') ? 'moving' : 'none'
+
+export const shapeOf = (s: Look) => {
+  const thin = thinOf(s.width)
+  const n = thin > 0
+  const big = 1 - Math.min(1, s.pos)
+  const min = Math.max(0, s.pos - 1)
+  // On the way to minimum the line first makes room at both ends, and only
+  // then comes down between the buttons.
+  const room = Math.min(1, min / 0.42)
+  const drop = Math.max(0, (min - 0.42) / 0.58)
+  const barHigh = mix(18, 34, big)
+  const disc = mix(HIGH, 32, big)
+  const isOpen = s.isMoreOpen && s.pos > 1.9
+  const top = isOpen ? MORE_ROW : 0
+  const height = top + (min ? mix(HEIGHTS[1] - 2.5 * room, HEIGHTS[2], drop) : mix(HEIGHTS[1], HEIGHTS[0], big))
+  const low = height - (disc - HIGH) / 2 - HIGH
+  const hasSides = drop < 0.1
+  const hasOne = drop > 0.2
+  const isNewUp = s.isNewer && drop > 0.8
+
+  const spots: Spot[] = []
+  const put = (key: Key, x: number, y: number, w: number, h = HIGH) => spots.push({ key, x, y, w, h })
+
+  const from = (n ? 38 : 42) * room
+  const to = s.width - (n ? 82 : 166) * room
+  const mid = top + (min ? mix(25 - room, 25, drop) : mix(25, 28, big))
+  const barTop = mid - barHigh / 2
+  const gap = n ? 8 : 12
+  let rest = to - 56
+  let dotsWide = s.dots === 'none' ? 0 : thin === 2 ? 25 : 65
+  let lineFrom = from + (n ? 38 : 40) + gap
+  // Where the line gets too short something makes room for it: the total time
+  // for the dots, the dots for the new reply, and then the time on the left.
+  const isTight = () => rest - gap - (dotsWide ? dotsWide + DOTS_GAP : 0) - lineFrom < 34
+  const isTimeAway = !isNewUp && dotsWide > 0 && isTight()
+  if (isTimeAway) rest = to + gap
+  else if (isNewUp && isTight()) dotsWide = 0
+  const isClockAway = isTight()
+  if (isClockAway) lineFrom = from + 8
+  const clock: Rect = { x: from, y: mid - ROW / 2, w: isClockAway ? 0 : n ? 38 : 40, h: ROW }
+  const line: Rect = { x: lineFrom, y: barTop, w: Math.max(8, rest - gap - (dotsWide ? dotsWide + DOTS_GAP : 0) - lineFrom), h: barHigh }
+  const dots: Rect = { x: line.x + line.w + DOTS_GAP, y: mid - 8, w: dotsWide, h: 16 }
+  if (s.dots === 'failed' && dotsWide) put('retry', dots.x, mid - MID / 2, thin === 2 ? 28 : n ? 70 : 76, MID)
+  // The sign beside "Size" needs the place of the time in a narrow window.
+  const isCovered = n && drop > 0 && s.isTelling
+  if (isNewUp && !isCovered) put('new', rest, mid - MID / 2, 56, MID)
+  const time: Rect | null = isNewUp || isCovered || isTimeAway ? null : { x: to - 52, y: mid - TIME / 2, w: 52, h: TIME }
+
+  if (isOpen) {
+    const wide = s.width < 430 ? [60, 60, 46, 44] : [104, 124, 92, 75]
+    let x = s.width - wide.reduce((a, b) => a + b + 6, -6)
+    for (const [i, key] of (['back', 'forward', 'speed', 'save'] as const).entries()) {
+      put(key, x, 8, wide[i] ?? 0)
+      x += (wide[i] ?? 0) + 6
+    }
+  }
+  const beside = n ? 40 : 76
+  if (hasSides) {
+    put('save', 0, low, n ? 44 : 80)
+    put('speed', (n ? 44 : 80) + 6, low, n ? 46 : 92)
+    const step = n ? 60 : 66
+    const off = (n ? 56 : 62) / 2 + (n ? 6 : 12)
+    put('back', s.width / 2 - off - step, height - disc / 2 - HIGH / 2, step)
+    put('play', s.width / 2 - disc / 2, height - disc, disc, disc)
+    put('forward', s.width / 2 + off, height - disc / 2 - HIGH / 2, step)
+    if (!s.isTelling) put('new', s.width - beside - (n ? 56 : 102), low, n ? 56 : 102)
+  }
+  if (hasOne) {
+    put('play', 0, height - HIGH, HIGH)
+    if (!s.isTelling) put('more', s.width - beside - (n ? 34 : 78), height - HIGH, n ? 34 : 78)
+  }
+  put('size', s.width - (n ? 34 : 70), low, n ? 34 : 70)
+
+  const pulled = Math.abs(s.pull)
+  const next = s.size + Math.sign(s.pull)
+  const isNext = pulled > 0.3 && next >= 0 && next <= 2
+  const tellWide = n ? 72 : mix(102, 78, room)
+
+  return {
+    thin,
+    drop,
+    height,
+    spots,
+    clock,
+    line,
+    lineHigh: mix(5, 8, big),
+    dotSize: mix(12, 14, big),
+    dots,
+    time,
+    // Minimum has only the line: on the way there the sound picture flattens.
+    isPicture: s.isWhole && drop < 0.5,
+    flat: 1 - 0.8 * Math.min(1, drop * 2),
+    sign: s.isTelling
+      ? { x: s.width - beside - tellWide, y: low, w: tellWide, h: HIGH, name: NAMES[isNext ? next : s.size] ?? '', fill: isNext ? (pulled - 0.3) / 0.7 : 1, isNext }
+      : null,
+  }
+}
+type Shape = ReturnType<typeof shapeOf>
+
+/** The part under a place; the line takes in a little more than it shows. */
+export const partAt = (shape: Shape, x: number, y: number): Key | null => {
+  for (const s of shape.spots) {
+    const reach = s.h < HIGH ? REACH : 0
+    if (x >= s.x && x < s.x + s.w && y >= s.y - reach && y < s.y + s.h + reach) return s.key
+  }
+  const { line } = shape
+
+  return x >= line.x - 8 && x < line.x + line.w + 8 && y >= line.y - 5 && y < line.y + line.h + 5 ? 'line' : null
+}
+
+export const shareAt = (shape: Shape, x: number): number =>
+  Math.max(0, Math.min(1, (x - shape.line.x) / shape.line.w))
+
+/** The loudness of `count` stretches of equal length, 0 to 1. */
+export const barsOf = (levels: string, count: number): number[] => {
+  const all = Math.floor(levels.length / 2)
+
+  return Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * all) / count)
+    const to = Math.max(from + 1, Math.floor(((i + 1) * all) / count))
+    let top = 0
+    for (let k = from; k < to; k++) top = Math.max(top, Number(levels.slice(2 * k, 2 * k + 2)) || 0)
+
+    return top / 99
+  })
+}

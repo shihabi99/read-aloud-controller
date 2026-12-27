@@ -1,0 +1,35 @@
+// An ordinary day: read, pause, resume, jump, live again, heard to its end, played
+// again, and then another reply with the app's own button.
+import { is, end, limit } from '../lib/say.mjs'; import { open, wait } from './open.mjs'
+limit(50)
+const d = await open(['msg_Z', 'msg_A']), { now } = d
+is('it sees the reply by itself, not touched yet', now.state === 'idle', now.words)
+await d.press(); await d.heard(1.9); await d.look()
+is('it reads the newest reply', now.state === 'reading' && await d.from() === 'msg_A', now.words)
+await d.whole('from its first word')
+await d.press()
+const held = now.at
+is('paused: turned down, but the app reads on', now.state === 'paused' && now.load === '1' && await d.volume() < 0.01 && /msg_A=Pause/.test(await d.says()), now.words)
+is('the rest goes on loading meanwhile', await d.heard(held + 1) && now.at === held, now.words)
+await d.press(); await wait(700); await d.look()
+is('it goes on where it stood', now.state === 'replaying' && now.at > held + 0.1 && now.at < held + 2.5, now.words)
+await d.act('seek 0.50'); is('back along the line', now.state === 'replaying' && now.at === 0.5, now.words)
+await d.act('seek 99'); await wait(150)
+is('to the newest part: the app is heard again', now.state === 'reading' && await d.volume() === 1, now.words)
+await d.act('move -1'); is('a step back from there', now.state === 'replaying' && Math.abs(now.total - now.at - 1) < 0.2, now.words)
+await d.press(); await d.act('seek 1.00'); is('a jump while paused stays paused', now.state === 'paused' && now.at === 1, now.words)
+d.tell('end')
+is('all is loaded, though paused', await d.until(() => now.load === '3') && now.state === 'paused' && now.at === 1, now.words)
+is('and the app is turned up again', await d.volume() === 1)
+const odd = await d.uneven()
+is('the tape holds every moment, as loud as it was', !odd.length, odd)
+await d.act('seek 99'); is('at its end', now.state === 'done', now.words)
+const total = now.total, clicked = d.page.said.length
+await d.press(); await wait(600); await d.look()
+is('Play again: from the tape, not loaded anew', now.state === 'replaying' && now.at < 3 && now.total === total && !d.clicks(clicked).length, now.words)
+d.tell('page msg_Z msg_A msg_B'); await wait(200); await d.look()
+is('a reply that came is offered, the old one kept', now.other !== '' && now.total === total, now.words)
+d.tell('click msg_Z')
+is('the app\'s own button on another reply is followed', await d.until(async () => now.state === 'reading' && await d.from() === 'msg_Z'), now.words)
+await d.heard(0.7); await d.whole('and only that one is on the tape')
+await d.end(); end()

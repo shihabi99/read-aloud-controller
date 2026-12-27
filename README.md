@@ -1,0 +1,66 @@
+# Read aloud controller
+
+A small player above the message box of Claude Code in the Claude desktop app. It
+controls the app's own "Read aloud", in Claude's own voice.
+
+- Play, pause, go back, go forward, or click anywhere on the line
+- Slower and faster
+- "New reply" lights up when Claude has written something new, and reads it
+- A paused reply goes on loading, and you can see when all of it is there
+- Save a reply as a sound file (it goes into Downloads)
+- Three sizes
+- **Ctrl + Shift + Space** plays and pauses from any program
+
+## What it needs
+
+**Windows only**, and the Claude desktop app in English. It does not work on a Mac.
+Made and tried with Claude Code 2.1.358. An update of the app may change its page,
+and the player may then need an update too.
+
+## How to install it
+
+**In the Claude desktop app:** click **+** next to the message box, then **Plugins**,
+then **Add marketplace**, and type
+
+    shihabi99/read-aloud-controller
+
+Then choose **Add plugin**, take `read-aloud-control`, and start a new conversation.
+
+**Or in a terminal:**
+
+    claude plugin marketplace add shihabi99/read-aloud-controller
+    claude plugin install read-aloud-control@read-aloud-controller
+
+From then on it is there in every new conversation. To remove it:
+
+    claude plugin uninstall read-aloud-control@read-aloud-controller
+
+**From a folder on your computer**, to change it yourself: the same two lines, with the
+path of the folder in place of `shihabi99/read-aloud-controller`. The player then runs
+from that folder, so it has to stay where it is.
+
+## How to go on building it
+
+Open this folder in Claude Code and say what you want to change. Claude reads
+`CLAUDE.md` by itself, and finds the rest from there:
+
+| | |
+|---|---|
+| `mod/` | the player itself |
+| `docs/HOW-IT-WORKS.md` | its parts, and what is known about the app |
+| `docs/WHY.md` | what was decided, and why |
+| `docs/HISTORY.md` | how it came to be, version by version |
+| `workshop/BUGS.md` | every mistake there ever was, its cause, and the test for it |
+| `workshop/` | the tests, and the tools to install a version and go back |
+
+## What it does on your computer
+
+It starts a small helper in Windows PowerShell. The helper finds the app's own
+"Read aloud" buttons the way a screen reader does, and presses them for you. It
+keeps the sound of the reply so that you can go back in it, and turns the app's
+volume down while a paused reply goes on loading. It sends nothing to the internet.
+A short log without any words of your conversation is kept in the temporary folder,
+as `read-aloud-control.log`.
+
+Version 0.17.3. Made with Claude Code. This is not a product of Anthropic, and not
+supported by them.

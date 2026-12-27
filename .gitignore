@@ -1,0 +1,4 @@
+# Written by Claude Code while it loads the mod.
+.claude-plugin/types/
+*.log
+*.exe

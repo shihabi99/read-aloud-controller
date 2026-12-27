@@ -1,0 +1,120 @@
+// A stand-in for the app: a window far off the screen, never active, not in the
+// taskbar, with rows of buttons as the app's page has them, and a "voice" that is
+// a 100 Hz tone at 24 of 32768 (about -60 dBFS: not audible). Told what to do on stdin:
+//   click <msg>      the app's own speaker button of that reply
+//   end              the reply was read to its end
+//   mic busy|free    the microphone button's name
+//   page <msg> ...   the replies in the page ("-" for none); one that left it and
+//                    comes back says what it said
+//   latency <ms>     from the click to the first sound
+//   say              prints the names of the buttons, and how much voice there was
+//                    since the last start
+//   tail <msg>       a newer reply is written: its buttons stand below all rows,
+//                    in a part of the page that has no name, as in the app
+//   write            the person writes again: they move into the reply's own row,
+//                    as other buttons with the same label
+//   aside <name>     a row that is an answer given in between, "aside:<name>"
+//   far on|off       scrolled up: the last reply's row is not in the page
+//   call on|off      a voice call: the speaker buttons bear another name
+//   spoken <id> [bare]  a row of a call, between the newest reply and its buttons;
+//                    bare: without a speaker button of its own, as the person's
+//                    own words, which have no name either
+//   silent <id>      Claude had a notice and answered with no word: a row with no name,
+//                    and one of its thoughts
+//   more <id:part>  the newest reply goes on after a notice, under the same name
+//   talk on|off      a call beside the conversation: only the microphone's place changes
+//   voice on|off     the voice sounds with no reply being read (Claude in a call)
+//   low              keeps the volume Windows remembers for this program; else it
+//                    starts at full volume, whatever an ended test left behind
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Threading; using System.Windows; using System.Windows.Automation; using System.Windows.Automation.Peers; using System.Windows.Controls; using System.Windows.Interop; using System.Windows.Threading;
+// A part of the page with a class name, as a web page has them.
+public class Part : UserControl { public string Class = ""; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+  class Peer : UserControlAutomationPeer { public Peer(Part of) : base(of) { } protected override string GetClassNameCore() { return ((Part)Owner).Class; } } }
+public static class PageLab {
+  [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr h, int device, IntPtr format, IntPtr tick, IntPtr with, int flags);
+  [DllImport("winmm.dll")] static extern int waveOutPrepareHeader(IntPtr h, IntPtr head, int size);
+  [DllImport("winmm.dll")] static extern int waveOutUnprepareHeader(IntPtr h, IntPtr head, int size);
+  [DllImport("winmm.dll")] static extern int waveOutSetVolume(IntPtr h, uint both);
+  [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr h);
+  [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr h, IntPtr head, int size);
+  static volatile bool isTone, isDone, isLow, isCut; static int latency = 500; static long soundAt, played;
+  static void Sound() {
+    const int Rate = 48000, N = 960, Count = 6, Room = 48 + N * 2; IntPtr h; long at = 0; int slot = 0;
+    IntPtr format = Marshal.AllocHGlobal(18), room = Marshal.AllocHGlobal(Count * Room);
+    Marshal.WriteInt16(format, 0, 1); Marshal.WriteInt16(format, 2, 1); Marshal.WriteInt32(format, 4, Rate); Marshal.WriteInt32(format, 8, Rate * 2); Marshal.WriteInt16(format, 12, 2); Marshal.WriteInt16(format, 14, 16); Marshal.WriteInt16(format, 16, 0);
+    // Like the app: no sound session before the first sound.
+    while (!isTone && !isDone) Thread.Sleep(5);
+    if (waveOutOpen(out h, -1, format, IntPtr.Zero, IntPtr.Zero, 0) != 0) { Console.WriteLine("no output"); return; }
+    if (!isLow) waveOutSetVolume(h, 0xFFFFFFFF);
+    for (int i = 0; i < Count; i++) { for (int k = 0; k < 48; k += 8) Marshal.WriteInt64(room + i * Room, k, 0); Marshal.WriteInt32(room + i * Room, 24, 1); }
+    while (!isDone) {
+      // Stopped by a press: what waits in line is not played. A reply that ends plays out.
+      if (isCut) { isCut = false; waveOutReset(h); }
+      IntPtr head = room + slot * Room; if ((Marshal.ReadInt32(head, 24) & 1) == 0) { Thread.Sleep(2); continue; }
+      waveOutUnprepareHeader(h, head, 48); var x = new short[N]; bool on = isTone && DateTime.UtcNow.Ticks >= Interlocked.Read(ref soundAt);
+      if (on) Interlocked.Add(ref played, N);
+      if (on) for (int i = 0; i < N; i++) x[i] = (short)Math.Round(24 * Math.Sin(2 * Math.PI * 100 * (at + i) / Rate)); at += N;
+      for (int k = 0; k < 48; k += 8) Marshal.WriteInt64(head, k, 0); Marshal.WriteIntPtr(head, 0, head + 48); Marshal.WriteInt32(head, 8, N * 2); Marshal.Copy(x, 0, head + 48, N);
+      waveOutPrepareHeader(h, head, 48); waveOutWrite(h, head, 48); slot = (slot + 1) % Count;
+    }
+  }
+  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
+  static void Tell(string what) { Console.WriteLine(((long)(DateTime.UtcNow - began).TotalMilliseconds) + " " + what); Console.Out.Flush(); }
+  static UserControl Row(string id) {
+    var b = new Button { Content = "Read aloud", Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); };
+    var line = new StackPanel(); line.Children.Add(new Button { Content = "Copy", Height = 20 }); line.Children.Add(b); speakers.Add(new KeyValuePair<string, Button>(id, b));
+    var inner = new UserControl { Content = line }; var middle = new UserControl { Content = inner }; var row = new UserControl { Content = middle }; AutomationProperties.SetAutomationId(row, "epitaxy-row-" + id); return row;
+  }
+  static Part Of(string style, string id, params UIElement[] inside) { var s = new StackPanel(); foreach (var one in inside) s.Children.Add(one); var p = new Part { Class = style, Content = s }; if (id != null) AutomationProperties.SetAutomationId(p, id); return p; }
+  static int own = 100; static string tail; static Part strip, below, tailRow;
+  static Part Buttons(string id, string label) { var b = new Button { Content = label, Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); }; speakers.Add(new KeyValuePair<string, Button>(id, b)); return Of("cds-message-actions", null, new Button { Content = "Copy", Height = 20 }, b); }
+  static Part Words() { return Of("", null, new TextBlock { Text = "words", Height = 60 }); }
+  static string Forget(string id) { string label = "Read aloud"; for (int i = speakers.Count - 1; i >= 0; i--) if (speakers[i].Key == id) { label = (string)speakers[i].Value.Content; speakers.RemoveAt(i); } return label; }
+  static string Name(string id) { return "_r_nmu_" + id.Split(':')[0] + "\u203A" + (id.Contains(":") ? id : id + ":t65537"); }
+  static void Tail(string id) {
+    if (tail != null) Write();
+    tail = id; tailRow = Of("relative", null, Of("group/message-row relative flex", Name(id), Words())); page.Children.Add(tailRow);
+    strip = Of("group/message-row relative flex", null, Buttons(id, "Read aloud"));
+    below = Of("", null, Of("", null, Of("contents", null)), Of("contents", null, new TextBlock { Text = "a task list", Height = 150 }), strip); page.Children.Add(below);
+  }
+  static void Write() {
+    if (tail == null) return; string label = Forget(tail); page.Children.Remove(below); int at = page.Children.IndexOf(tailRow); if (at >= 0) page.Children.RemoveAt(at); else at = page.Children.Count;
+    page.Children.Insert(at, Of("relative", null, Of("group/message-row relative flex", Name(tail), Words(), Buttons(tail, label)))); page.Children.Add(Of("relative rounded-lg", null, Of("cds-message-bubble", "_r_" + (own++) + "_", Words()))); tail = null;
+  }
+  static void Clicked(string id, Button b) {
+    string was = (string)b.Content; Tell("clicked " + was + " of " + id);
+    // As the page draws: a moment later.
+    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) }; t.Tick += delegate { t.Stop();
+      if (was == "Read aloud") { away.Clear(); isTone = false; Interlocked.Exchange(ref played, 0); isCut = true; foreach (var one in speakers) one.Value.Content = one.Value == b ? "Pause" : "Read aloud"; Interlocked.Exchange(ref soundAt, DateTime.UtcNow.AddMilliseconds(latency).Ticks); isTone = true; }
+      else if (was == "Pause") { isTone = false; isCut = true; b.Content = "Resume"; } else { b.Content = "Pause"; Interlocked.Exchange(ref soundAt, 0); isTone = true; } }; t.Start();
+  }
+  static void Do(string line) {
+    var p = line.Trim().Split(' ');
+    if (p[0] == "click") { foreach (var one in speakers) if (one.Key == p[1]) { Clicked(one.Key, one.Value); return; } }
+    if (p[0] == "end") { away.Clear(); isTone = false; foreach (var one in speakers) one.Value.Content = "Read aloud"; }
+    if (p[0] == "stop") { away.Clear(); isTone = false; isCut = true; foreach (var one in speakers) one.Value.Content = "Read aloud"; }
+    if (p[0] == "mic") mic.Content = p[1] == "busy" ? "Stop dictation" : "Dictate";
+    if (p[0] == "call") { if (p[1] == "on") { isTone = false; isCut = true; } foreach (var one in speakers) one.Value.Content = p[1] == "on" ? "Read aloud: End the voice session to continue" : "Read aloud"; }
+    if (p[0] == "talk") { mic.Content = p[1] == "on" ? "Turn off microphone" : "Dictate"; endCall.Visibility = p[1] == "on" ? Visibility.Visible : Visibility.Collapsed; }
+    if (p[0] == "voice") { Interlocked.Exchange(ref soundAt, 0); isTone = p[1] == "on"; }
+    if (p[0] == "low") isLow = true;
+    if (p[0] == "tail") Tail(p[1]); if (p[0] == "write") Write(); if (p[0] == "far" && tail != null) { if (p[1] == "on") page.Children.Remove(tailRow); else if (page.Children.IndexOf(tailRow) < 0) page.Children.Insert(page.Children.IndexOf(below), tailRow); }
+    if (p[0] == "aside") { string id = "aside:" + p[1]; page.Children.Insert(below == null || tail == null ? page.Children.Count : page.Children.IndexOf(below), Of("relative rounded-lg", null, Of("group/message-row relative flex", "_r_nmu_" + id, Words(), Buttons(id, "Read aloud")))); }
+    if (p[0] == "spoken") { string id = "spoken:" + p[1]; var row = p.Length > 2 ? Of("cds-message-bubble", "_r_" + (own++) + "_", Words()) : Of("group/message-row relative flex", "_r_nmu_" + id, Words(), Buttons(id, "Read aloud")); page.Children.Insert(below == null || tail == null ? page.Children.Count : page.Children.IndexOf(below), Of("relative rounded-lg", null, row)); }
+    if (p[0] == "silent") { int at = page.Children.IndexOf(below); page.Children.Insert(at, Of("relative rounded-lg", null, Of("group/message-row relative flex", null, Words()))); page.Children.Insert(at + 1, Of("relative rounded-lg", null, Of("group/message-row relative flex", Name(p[1] + ":grp:th1"), Words()))); }
+    if (p[0] == "more") { Forget(tail); page.Children.Remove(below); tail = null; Tail(p[1]); }
+    if (p[0] == "latency") latency = int.Parse(p[1]);
+    if (p[0] == "page") { var old = away; foreach (var one in speakers) old[one.Key] = (string)one.Value.Content; page.Children.Clear(); speakers.Clear(); tail = null; below = null; foreach (string id in p) if (id.StartsWith("msg_")) { page.Children.Add(Row(id)); if (old.ContainsKey(id)) speakers[speakers.Count - 1].Value.Content = old[id]; } }
+    if (p[0] == "say") { string o = "names"; foreach (var one in speakers) o += " " + one.Key + "=" + one.Value.Content; Tell(o + " played=" + Interlocked.Read(ref played) * 1000 / 48000 + " mic=" + mic.Content + (isTone ? " tone" : " still")); }
+  }
+  [STAThread] public static int Main(string[] a) {
+    foreach (string id in a) page.Children.Add(Row(id)); mic = new Button { Content = "Dictate", Width = 40, Height = 30, HorizontalAlignment = HorizontalAlignment.Left };
+    var all = new StackPanel { Background = System.Windows.Media.Brushes.White }; all.Children.Add(page); all.Children.Add(new Button { Content = "Send", Height = 20 }); all.Children.Add(mic); all.Children.Add(endCall);
+    // WS_POPUP | WS_VISIBLE; not in the taskbar, never active.
+    var how = new HwndSourceParameters("page-lab", 400, 600) { PositionX = -21000, PositionY = -21000, WindowStyle = unchecked((int)0x90000000), ExtendedWindowStyle = 0x08000080 };
+    var source = new HwndSource(how) { RootVisual = new UserControl { Content = all } };
+    new Thread(Sound) { IsBackground = true }.Start(); Tell("window " + source.Handle);
+    new Thread(() => { string line; while ((line = Console.ReadLine()) != null) { if (line.Trim() == "quit") break; string l = line; source.Dispatcher.BeginInvoke(new Action(() => Do(l))); } isDone = true; Thread.Sleep(60); Environment.Exit(0); }) { IsBackground = true }.Start();
+    Dispatcher.Run(); return 0;
+  }
+}

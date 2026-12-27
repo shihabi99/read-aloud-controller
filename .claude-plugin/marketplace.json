@@ -1,0 +1,5 @@
+{
+  "name": "read-aloud-controller",
+  "owner": { "name": "Read aloud controller" },
+  "plugins": [{ "name": "read-aloud-control", "source": "./mod" }]
+}

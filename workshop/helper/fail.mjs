@@ -1,0 +1,25 @@
+// The app fails to load the rest: what is there stays, and it can be tried again.
+import { play } from './app.mjs'
+play([
+  ['press', 'reading .*app=A:Pause'], ['feed 10', 'set'], ['find', 'reading 10.00 10.00 0'], ['press', 'paused 10.00 10.00 1'],
+  ['feed 5', 'set'], ['seek 4', 'paused 4.00 15.00 1'], ['resume', 'replaying 4.00 15.00 1'], ['fail on', 'set'],
+  ['app A:Read aloud', 'set'], ['find', 'replaying 4.* 15.00 4 app=A:Read'], ['pause', 'paused 4.* 15.00 4'], ['find', 'paused 4.* 15.00 4'],
+  ['resume', 'replaying 4.* 15.00 4'], ['seek 14.5', 'replaying 14.50 15.00 4'], [900], ['find', 'paused 15.00 15.00 4'],
+  ['find', 'paused 15.00 15.00 4'], ['mic busy', 'set'], ['find', 'paused 15.00 15.00 4'], ['mic free', 'set'],
+  ['find', 'paused'], ['later 2', 'set'], ['find', 'paused 15.00 15.00 4 app=A:Read'], ['retry', 'paused 15.00 15.00 5 app=A:Pause'],
+  ['fail off', 'set'], ['find', 'paused 15.00 15.00 5'], ['feed 14', 'set'], ['find', 'paused 15.00 15.00 5'],
+  ['feed 3', 'set'], ['find', 'replaying 15.00 17.00 1'], ['pause', 'paused 15'], ['seek 2', 'paused 2.00 17.00 1'],
+  ['fail on', 'set'], ['app A:Read aloud', 'set'], ['later 6', 'set'], ['find', 'paused 2.00 17.00 4'],
+  ['resume', 'replaying 2'], ['retry', 'replaying 2.* 17.00 5 app=A:Pause'], ['fail off', 'set'], ['feed 22', 'set'],
+  ['find', 'replaying 2.* 22.00 1'], ['app A:Read aloud', 'set'], ['later 6', 'set'], ['find', 'replaying .* 22.00 3'],
+  ['pause', 'paused'], ['seek 99', 'done 22.00 22.00 3'], ['page A,B', 'set'], ['view B', 'set'],
+  ['press', 'reading 0.00 0.00 0 app=B:Pause'], ['fail on', 'set'], ['app B:Read aloud', 'set'], ['find', 'paused 0.00 0.00 4'],
+  ['find', 'paused 0.00 0.00 4'], ['press', 'reading 0.00 0.00 0 app=B:Pause'], ['fail off', 'set'], ['feed 3', 'set'],
+  ['find', 'reading 3.00 3.00 0 app=B'], ['fail on', 'set'], ['app B:Read aloud', 'set'], ['find', 'paused 3.00 3.00 4'],
+  ['resume', 'paused 3.00 3.00 5 app=B:Pause'], ['app B:Read aloud', 'set'], ['later 6', 'set'], ['find', 'paused 3.00 3.00 4'],
+  ['loud on', 'set'], ['retry', 'reading 0.00 0.00 0 app=B:Pause'], ['loud off', 'set'], ['feed 3', 'set'],
+  ['app B:Read aloud', 'set'], ['find', 'paused 3.00 3.00 4'], ['fail off', 'set'], ['app B:Pause', 'set'],
+  ['find', 'reading 0.00 0.00 0 app=B'], ['feed 2', 'set'], ['fail on', 'set'], ['app B:Read aloud', 'set'],
+  ['find', 'paused 2.00 2.00 4'], ['newest', '.'], ['page Z', 'set'], ['view Z', 'set'],
+  ['retry', 'none 2.00 2.00 4'], ['forget', null], ['find', '(idle|none) 0.00 0.00 0'],
+])

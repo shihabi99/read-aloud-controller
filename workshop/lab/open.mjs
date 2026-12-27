@@ -1,0 +1,129 @@
+// The mod's own helper, whole, on a stand-in for the app: a window far off the
+// screen (page-lab.cs) with a voice nobody can hear. Only the names of the app
+// and the mouse are replaced.
+import fs from 'node:fs'; import { spawn } from 'node:child_process'
+import { is, keep, ROOM, wait } from '../lib/say.mjs'; import { PARTS } from '../lib/find.mjs'; import { scriptOf, start, swap, tapeOf } from '../lib/helper.mjs'
+export { wait }
+const APP = 'read-aloud-lab-' + (process.env.READ_ALOUD_NAME ?? 'one')
+fs.copyFileSync(PARTS + '/page-lab.exe', `${ROOM}/${APP}.exe`)
+const LOOKS = `
+  // For the tests: the person's own slider, every volume, and whether the tape holds the voice evenly.
+  public static void Person(float x) { Guid g = Guid.Empty; foreach (var v in Volumes()) v.SetMasterVolume(x, ref g); }
+  public static void SetOne(int i, float x) { Guid g = Guid.Empty; Volumes()[i].SetMasterVolume(x, ref g); }
+  public static string Levels() { var all = new List<string>(); foreach (var v in Volumes()) all.Add(Level(v).ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)); return string.Join(" ", all.ToArray()); }
+  public static float Lowest() { float x = 9; foreach (var v in Volumes()) x = Math.Min(x, Level(v)); return x; }`.replaceAll('"', '~')
+const EVEN = `
+  // How loud each tenth of a second is: the stand-in's voice never changes.
+  public static string Even() { var all = new List<string>(); byte[] x = Part(0, int.MaxValue); for (int at = 0; at + 4800 <= x.Length; at += 4800) { int top = 0; for (int i = 0; i < 4800; i += 2) top = Math.Max(top, Math.Abs((int)BitConverter.ToInt16(x, at + i))); all.Add(top.ToString()); } return string.Join(~ ~, all.ToArray()); }`
+const MOUSE = `public static class Mouse {
+  public static volatile bool IsOverIt, IsDown;
+  static void Later(int ms, int hold, bool isPress) { var t = new Thread(() => { Thread.Sleep(ms); IsOverIt = true; if (isPress) IsDown = true; Thread.Sleep(hold); IsDown = false; if (!isPress) IsOverIt = false; }); t.IsBackground = true; t.Start(); }
+  public static void PressIn(int ms) { Later(ms, 120, true); }
+  public static void BrushIn(int ms) { Later(ms, 150, false); }
+}
+`
+/** `isBroken`: the part with the tape does not compile, as on another Windows.
+ *  `late`: Windows tells so many milliseconds later that a reading has begun. */
+const make = (isBroken, late) => {
+  let tape = tapeOf(APP)
+  tape = swap(tape, 'public static bool Down() {', LOOKS + '\n  public static bool Down() {')
+  tape = swap(tape, 'static byte[] Part(long at', EVEN + '\n  static byte[] Part(long at')
+  if (isBroken) tape = swap(tape, 'public static class Tape {', 'public static class Tape { broken')
+  let all = scriptOf(tape, APP)
+  all = swap(all, 'public static class Mic {', MOUSE + 'public static class Mic {')
+  all = swap(all, 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
+  all = swap(all, 'GetAsyncKeyState(main) < 0', 'Mouse.IsDown')
+  if (late) all = swap(all, 'if (name == ~Pause~) {', `if (name == ~Pause~) { System.Threading.Thread.Sleep(${late});`)
+  all = swap(all, 'function Get-Folder { ', `function Get-Folder { return '${ROOM}'; `)
+  return swap(all, "  if ($line -like 'speed *')", `  if ($line -like 'lab *') { try { $r = (Invoke-Expression $line.Substring(4) | Out-String).Trim() } catch { $r = 'ERR ' + $_.Exception.Message }; [Console]::Out.WriteLine('= lab ' + ($r -replace '\\s+', ' ')); [Console]::Out.Flush(); continue }
+  if ($line -like 'speed *')`)
+}
+
+const t0 = performance.now(), at = () => ((performance.now() - t0) / 1000).toFixed(1).padStart(5) + ' s'
+/** The stand-in: rows by name; `said` holds what it told, each with its time. */
+const pageOf = ids => {
+  const app = keep(spawn(`${ROOM}/${APP}.exe`, ids, { windowsHide: true })), said = []
+  let rest = ''
+  app.stdin.on('error', () => {})
+  app.stdout.on('data', d => { rest += d; const lines = rest.split('\n'); rest = lines.pop(); for (const one of lines) said.push(one.trim()) })
+  app.stderr.on('data', d => is('the stand-in runs', false, String(d).slice(0, 300)))
+  return { app, said, tell: what => app.stdin.write(what + '\n') }
+}
+/**
+ * The player's side, by the rules of register.tsx: a look at each sign from the
+ * helper, one a second while something moves, and the word for each press.
+ *   page     an open stand-in to share; else one of its own, with `ids`
+ *   slowly   each look takes as long as on the real page
+ */
+export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, name = '' } = {}) => {
+  let answered, isActing = false, isLooking = false, isStale = false, isDeaf = false, timer = null, pace = 0, last = ''
+  const now = { state: '', at: 0, total: 0, load: '', other: '', words: '' }
+  const helper = start(make(isBroken, late), line => { if (line === '!') check(); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
+  if (!isBroken) helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 500)))
+  let queue = Promise.resolve()
+  const ask = what => queue = queue.then(() => new Promise(done => { answered = done; helper.stdin.write(what + '\n') }))
+  const take = (by, words) => {
+    const [state, from, total, load, other = ''] = words.split(' ')
+    Object.assign(now, { state, at: +from, total: +total, load, other, words })
+    const short = [state, load, other].join(' ')
+    if (by !== 'look' || short !== last) console.log('       ', at(), name + by.padEnd(9), words)
+    last = short
+    if (state === 'none' || state === 'error') return
+    const ms = state === 'reading' || state === 'replaying' || ['1', '2', '5'].includes(load) ? 1000 : 15000
+    if (ms !== pace) { clearInterval(timer); pace = ms; timer = setInterval(check, ms) }
+  }
+  // As in register.tsx: one at a time, and once more if something changed meanwhile.
+  const check = async () => {
+    if (isDeaf) return
+    if (isActing || isLooking) { isStale = true; return }
+    isLooking = true
+    const words = await ask('find')
+    isLooking = false
+    if (!isActing) take('look', words)
+    again()
+  }
+  const again = () => { if (isStale && !isActing) { isStale = false; void check() } }
+  /** A look of the test's own: afterwards `now` is how things stand. */
+  const look = async () => take('look', await ask('find'))
+  /** Something sent to the helper as the player does. */
+  const act = async what => { isActing = true; try { take(what, await ask(what)) } finally { isActing = false } again() }
+  const WORD = { idle: 'start', none: 'start', done: 'again', reading: 'pause', replaying: 'pause', paused: 'resume' }
+  const lab = async code => { const l = (await ask('lab ' + code)).slice(4).trim(); if (l.startsWith('ERR')) throw Error(l); return l }
+  const me = {
+    now, page, helper, ask, act, look, lab, tell: page.tell,
+    /** The player is slow: it does not look by itself, nor at a sign from the helper. */
+    deaf: is => { isDeaf = is },
+    /** The person has written a message. The player looks 1 and 4 s after that; what is new shows by then. */
+    turn: async () => { helper.stdin.write('turn\n'); return me.until(async () => { await look(); return now.other === 'new' }, 4.5) },
+    /** Waits until that many seconds are on the tape (of the reply `name`), and looks. A slow computer is no fault. */
+    heard: async (seconds, name) => { const is = await me.until(async () => await me.tape() >= seconds && (!name || await me.from() === name), 10); await look(); return is },
+    /** Seconds of voice since the reply was started that are not on the tape, by the stand-in's own count. A quarter of one is on its way. */
+    missing: async () => { const said = await me.says(); return +/played=(\d+)/.exec(said)[1] / 1000 - await me.tape() },
+    /** The round button. */
+    press: () => act(WORD[now.state] ?? 'start'),
+    /** Waits until it is so, looking on as the player does; false where it does not come. */
+    until: async (is, seconds = 10) => { for (const end = performance.now() + seconds * 1000; performance.now() < end; await wait(40)) if (await is()) return true; return false },
+    /** The reply on the tape; the part's name is left out where the stand-in was given none. */
+    from: async () => (await lab('$script:from')).replace(/:t65537$/, ''),
+    volume: async () => +(await lab('[Hush]::Lowest().ToString([Globalization.CultureInfo]::InvariantCulture)')),
+    tape: async () => +(await lab('[Tape]::Total.ToString([Globalization.CultureInfo]::InvariantCulture)')),
+    /** Tenths of a second on the tape that are not as loud as most, without its first and last. */
+    uneven: async () => { const all = (await lab('[Tape]::Even()')).split(' ').filter(Boolean).map(Number).slice(1, -1), most = all.toSorted((a, b) => a - b)[all.length >> 1]; return all.filter(x => Math.abs(x - most) > most / 6) },
+    /** All of its voice is on the tape, and nothing else. */
+    whole: async what => { const lack = await me.missing(); is(what, Math.abs(lack) < 0.35, `${lack.toFixed(2)} s missing, ${now.words}`) },
+    mouse: (over, down) => lab(`[Mouse]::IsOverIt = $${over}; [Mouse]::IsDown = $${down}`),
+    /** What the app's own buttons were pressed to do since `n` lines ago. */
+    clicks: n => page.said.slice(n).filter(l => l.includes(' clicked ')).map(l => l.replace(/^\d+ clicked /, '')),
+    says: async () => { page.tell('say'); await wait(60); return page.said.at(-1).replace(/^\d+ names /, '') },
+    /** As if nothing had been read yet. */
+    anew: async () => { page.tell('stop'); page.tell('mic free'); await me.mouse(false, false); await wait(100); await lab('Clear-All; Set-Loud'); await wait(150); await look() },
+    title: words => console.log('       ', at(), '---', words),
+    end: async () => { clearInterval(timer); helper.stdin.end(); await Promise.race([new Promise(done => helper.on('exit', done)), wait(3000)]) },
+  }
+  // The first look is slow: Windows gets the page ready for it.
+  await wait(300); await look()
+  for (let i = 0; !now.state.match(/idle|reading|paused/) && ids.length && i < 20; i++) { await wait(200); await look() }
+  if (slowly) await lab(`$script:quick = (Get-Command Get-Scene).ScriptBlock; function Get-Scene { $s = & $script:quick; Start-Sleep -Milliseconds ${slowly}; return $s }`)
+  return me
+}
+export { pageOf, APP }

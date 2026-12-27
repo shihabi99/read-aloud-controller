@@ -1,0 +1,33 @@
+/** `replaying`: the sound comes from the recording, not from the app itself. */
+export type PlayerStatus = 'idle' | 'done' | 'reading' | 'replaying' | 'paused'
+/**
+ * `more`: the app reads on unheard, so the loaded part grows. `waits`: the
+ * microphone holds the rest up. `again`: loaded again from the start, unheard,
+ * for what is missing. `failed`: it broke off. `whole`: loaded to the last word.
+ */
+export type Load = 'none' | 'more' | 'waits' | 'again' | 'failed' | 'whole'
+/**
+ * `at` and `total` in seconds: where the sound is, and how much of the reply is
+ * loaded. `done`: heard whole, ready to replay. `isNewer`: a newer reply waits;
+ * `isOther`: another one is in view.
+ * `levels`: how loud a whole reply is along the way, two digits a place.
+ * `report` counts the reports, so that two that look the same are told apart;
+ * `when` is its time of day, for a player drawn later; `after` names the last
+ * press it takes in of each player drawn: "id number", with commas between.
+ */
+export type Player = { status: PlayerStatus; at: number; total: number; load: Load; isNewer: boolean; isOther: boolean; speed: number; levels: string; report: number; when: number; after: string }
+
+export type Size = 'large' | 'small' | 'minimum'
+export type BarProps = { player: Player; size: Size; isWriting: boolean }
+
+/** What a press on the player asks for. */
+export type Word = 'start' | 'again' | 'pause' | 'resume' | 'newest' | 'retry' | 'save' | 'speed'
+export type Act = { n: number; word?: Word; to?: number; size?: Size; say?: string }
+/** The acts not surely heard yet: a post may replace the one before it. */
+export type Post = { id: string; acts: Act[] }
+
+declare module 'claude-code' {
+  interface PluginState {
+    'read-aloud-control': { player: Player; isHidden: boolean; size: Size }
+  }
+}

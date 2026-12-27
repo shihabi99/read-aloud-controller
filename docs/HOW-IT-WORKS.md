@@ -1,0 +1,104 @@
+# How it works
+
+What is marked "seen" was read from the real app or its log. The app may change it
+with any update: Claude desktop 20.3155 with Claude Code 2.1.358, December 2026.
+
+## The parts
+
+    bar.tsx  (draws, and moves by itself)
+       |  posts what was pressed; gets a "report" of how things stand
+    register.tsx  (hooks module: state, queue of presses)
+       |  one line in, one line back
+    presser.ts  (one PowerShell 5.1 process with C# 5 in it)
+       |-- finds and presses the app's buttons (UI Automation, as a screen reader does)
+       |-- hears at once when a button changes its name (class Ear)
+       |-- watches the pointer near the microphone button (class Mic)
+       |-- the shortcut Ctrl+Shift+Space (class Keys)
+       '-- tape.ts: records the app's sound, plays it again, turns the app down
+
+- **bar.tsx** is a Client module drawn in the site `AbovePrompt`. The time moves on
+  by itself between two reports. Redrawing the whole player makes a button under the
+  pointer blink, so `register.tsx` sends a report only where the bar would be wrong.
+- **register.tsx** does presses one after the other and drops none; of several clicks
+  on the line, or play and pause in a row, only the last counts. A helper that does
+  not answer for 20 s is given up, and a new one started.
+- **The helper's script** goes in as the first line of input, with `@@` for each line
+  end: it is longer than a Windows command line may be (32,767 characters). In the C#
+  a `~` stands for a double quote. In the TypeScript text backslashes are doubled.
+- `$` of the hooks module may be handed only to functions at the top level of a file.
+- `session.start` comes before the app is attached, so the watching starts from the
+  first drawing.
+
+## What they say to each other
+
+The requests and answers are listed at the top of `mod/hooks/presser.ts`. An answer is
+`= <state> <position> <total> <loading> [new|other]`. Loading: 0 nothing, 1 more comes
+in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
+5 again from the start. A line `!` comes unasked when a button changed.
+
+## The recording
+
+- Windows can record one program alone (process loopback). 24 kHz, one channel, up to
+  30 minutes, in memory only. It is on only while the app reads.
+- **Loading on while paused**: the app has no way to load without reading. So a pause
+  lets the app read on, turned down to a thousandth, and the recording is turned up by
+  a thousand. What you hear after a pause is the recording.
+- So loading goes at reading speed, and nothing can be heard that the app has not read.
+- A helper that is killed leaves the app turned down. The next one mends that: a volume
+  at or below 0.0011 can only be ours.
+- Sound arrives 80 to 95 ms after it was played: a new recording must wait for the end
+  of the old reply, or begin with a scrap of it.
+- The app itself puts a beep of 70 ms at about 1 kHz after some phrases, with no
+  microphone in use (seen). It is taken out of the recording.
+- Speed: short pieces of the recording laid over each other (WSOLA), so the voice keeps
+  its pitch. Faster than the app reads works only for what is loaded ahead.
+
+## What is known about the app's page (seen)
+
+- A speaker button stands just after "Copy". It says "Read aloud", "Pause" or "Resume".
+  Only English names are known here.
+- Rows far out of view are not in the page. While Claude works, the newest reply has no
+  buttons at all.
+- **Whose button it is**: a row's id is `_r_nmu_<reply>›<reply>:<part>`.
+  - The sign between is `›` (U+203A). PowerShell prints it as `>`: do not trust a
+    recording for such signs, print their numbers.
+  - `<reply>` is `msg_…`, or a plain number for a reply to what was said by voice, and
+    may go on with `:after:…` after a notice from the background. So the part counts too.
+  - Rows named `aside:…` are answers given while Claude worked; `spoken:…` is what was
+    said in a voice call.
+  - The words of the person have a number too, but no part.
+- **The newest reply** is special: its buttons stand in no row, but below all rows,
+  until the person writes again. Between the reply and its buttons there may be a task
+  list, spoken rows, and work or thoughts without a word (`:grp:`). `Get-Above` walks up
+  over these. When the person writes, the buttons move into the reply's row as new ones.
+- **The microphone**: starting it ends a reading, unless that is paused at that moment.
+  So the helper pauses just before the click, as the pointer gets there. The button is
+  "Dictate" while free, else "Connecting…", "Stop dictation" and so on.
+- **A voice call beside the conversation**: "End call" and "Turn off microphone" stand
+  in the place of "Dictate". The speaker buttons work on. In a call the app is never
+  turned down, as Claude would not be heard in it: what is missing is loaded after it.
+- In the older voice mode the speaker buttons are named "Read aloud: <reason>" and do
+  nothing.
+- Whether a reading goes on when another conversation is opened in the same window was
+  never seen for sure. The helper is built for both.
+
+## Several conversations at once
+
+Each has its own player and helper (about 120 MB each). They keep out of each other's
+way: only one turns the app down or up, only one presses at the microphone (`lab/two`,
+tested with two). The shortcut belongs to the first; when that one ends, another takes
+it within half a second.
+
+## How "New reply" is decided
+
+It lights up when the last reply of the page was never seen here, and Claude finished a
+turn at about that time. Spoken rows never count. It goes out when that reply is read, or
+cannot be reached any more while the newest of all is known.
+
+## The log
+
+`%TEMP%\read-aloud-control.log`: time, request, the answer, and then: `load` as above,
+`cut` the microphone ended the reading, `mic` held for the microphone or a call, `over`
+nothing is being read, `quiet` the app is turned down, `failed`, `tries`, `partial` the
+beginning or a piece is missing, `of` the reply on the recording, `key` the shortcut is
+ours, `last` the newest reply. `find` is only the player looking, not a press.

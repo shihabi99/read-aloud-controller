@@ -1,0 +1,21 @@
+// The mouse near the microphone without a click: resting on it, and passing over.
+import { is, end, limit } from '../lib/say.mjs'; import { open, wait } from './open.mjs'
+limit(45)
+const d = await open(['msg_Z', 'msg_A']), { now } = d
+await d.press(); await d.heard(1.5); await d.press(); await d.heard(2.3)
+d.title('a held reply loads; the mouse rests on the microphone')
+await d.mouse(true, false); is('held', await d.until(() => now.load === '5', 3), now.words)
+const kept = await d.tape(); await wait(1500)
+is('the app is at full volume, for its own sounds', await d.volume() === 1)
+is('and none of them on the tape', await d.tape() - kept < 0.05)
+await d.press(); is('Resume plays what is there', now.state === 'replaying' && now.load === '5', now.words)
+is('and then waits', await d.until(() => now.state === 'paused', 5) && now.at > kept - 0.2, now.words)
+await d.mouse(false, false)
+is('the mouse goes: it goes on by itself', await d.until(() => now.state === 'replaying' && now.total > kept + 0.5, 6), now.words)
+await d.act('seek 99'); await d.until(() => now.state === 'reading')
+d.title('a replay close behind the app; the mouse passes over in 0.2 s')
+await d.press(); await wait(500); await d.press(); await wait(700)
+const n = d.page.said.length; await d.mouse(true, false); await wait(200); await d.mouse(false, false)
+is('paused and let go on once', await d.until(() => d.clicks(n).length === 2, 4) && d.clicks(n).join() === 'Pause of msg_A,Resume of msg_A', d.clicks(n))
+const at = now.at; is('and it is heard on', await d.until(() => /^re(ading|playing)$/.test(now.state) && now.at > at + 1, 7), now.words)
+await d.end(); end()

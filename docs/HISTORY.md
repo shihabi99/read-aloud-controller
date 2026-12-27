@@ -1,0 +1,33 @@
+# How it came to be
+
+All in two days, 26 and 27 December 2026. Versions from 0.15.0 on were kept whole, on the
+computer it was built on (`~/.claude/read-aloud-control-versions`). Earlier ones are
+told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
+
+- **First tries.** A Windows voice: refused. A floating button: cut off, then lost.
+- **0.5** One button above the message box that presses the app's own, and "Back 10 s"
+  from a recording of the app's sound.
+- **0.11** A line to jump along, loading on while paused, pausing for the microphone. The
+  app was left without sound once (11): since then a low volume is mended by itself.
+- **0.12 and 0.13** Speed with the voice's pitch kept, Save, no more glitches on quick
+  pauses (13). The beep in the recording is the app's own (12), not the microphone's, as
+  was first believed.
+- **0.14** A new reply is offered instead of starting the old one again.
+- **0.15** The whole code was checked by an independent reviewer, and the helper mostly
+  rewritten: presses wait in line, `/clear`, killed helpers, other conversations.
+- **0.16** The new look: three sizes, picture of the sound, signs instead of words, chosen
+  by the person among several designs. 0.16.1 made it lower and the names readable
+  (17 to 21).
+- **0.17.0** Replies were mixed on one recording and New reply did not work, as the newest
+  reply's buttons stand in no named row (22, 23). The shortcut Ctrl+Shift+Space. A second
+  check of everything found some 30 more, most of them before anybody met them (24 to 53). The workshop was
+  built, against the same mistakes coming back.
+- **0.17.1** The app is heard in a voice call beside the conversation (55).
+- **0.17.2** New reply and Play during and after a call (56 to 58).
+- **0.17.3** Two mistakes the look at the real page found (59, 60). In use since
+  27 December.
+
+## Where one could go on
+
+Nothing is open. Ideas that were never asked for, so ask first: other languages than
+English, more than one window, a picture of what is being read in the conversation.
