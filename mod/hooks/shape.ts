@@ -4,6 +4,8 @@ import type { Load, Size } from '../types'
 // at each of the three sizes and at any point between them.
 
 export const SIZES: readonly Size[] = ['large', 'small', 'minimum']
+/** From the slowest to the fastest. */
+export const SPEEDS: readonly number[] = [0.75, 1, 1.25, 1.5, 1.75, 2]
 const NAMES = ['Large', 'Small', 'Minimum'] as const
 /** A cell of the app's text: its width and its height. */
 export const CELL = 8.4

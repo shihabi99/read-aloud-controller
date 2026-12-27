@@ -384,6 +384,51 @@ test('the chosen size is kept', async ($, on) => {
   await ui.unmount()
 })
 
+test('Speed held and pulled: down is slower, up is faster, and it stops at both ends', async ($, on) => {
+  const { clock, sent, toasts, kept } = setUp(on, () => 'paused 30.00 40.00 0', { speed: 1.5 })
+  const { ui, point, shows } = await begin($)
+  await clock.advance(100)
+  const speeds = () => sent.splice(0).filter(what => what.startsWith('speed'))
+  speeds()
+  const pull = async (...ways: number[]) => {
+    await point('down', AT.speed, ROW_Y)
+    for (const way of ways) await point('move', AT.speed, ROW_Y + way)
+    await point('up', AT.speed, ROW_Y + (ways.at(-1) ?? 0))
+    await clock.settle()
+  }
+  await pull(5, 10)
+  expect(speeds()).toEqual(['speed 1.25'])
+  await shows(/1\.25×/)
+  await pull(-10, -28)
+  expect(speeds()).toEqual(['speed 1.5', 'speed 1.75'])
+  // Far over the end, and one step back counts at once.
+  await pull(300, 280)
+  expect(speeds()).toEqual(['speed 0.75', 'speed 1'])
+  await pull(-300)
+  expect(speeds()).toEqual(['speed 2'])
+  // At the end already: let go on the button it is no click, which would lead to the slowest.
+  await pull(-10)
+  expect(speeds()).toEqual([])
+  expect(kept.speed).toBe(2)
+  // A hand that trembles still clicks.
+  await pull(3)
+  expect(speeds()).toEqual(['speed 0.75'])
+  expect(toasts).toEqual([])
+  await ui.unmount()
+})
+
+test('a pull to a higher speed while the app reads says once why it waits', async ($, on) => {
+  const { clock, toasts } = setUp(on, () => 'reading 30.00 30.00 0')
+  const { ui, point } = await begin($)
+  await clock.advance(100)
+  await point('down', AT.speed, ROW_Y)
+  for (const way of [-10, -28, -46]) await point('move', AT.speed, ROW_Y + way)
+  await point('up', AT.speed, ROW_Y - 46)
+  await clock.settle()
+  expect(toasts.length).toBe(1)
+  await ui.unmount()
+})
+
 test('a player that was drawn anew does no old press again', async ($, on) => {
   const { clock, sent } = setUp(on, () => 'paused 30.00 40.00 0')
   const { ui, press } = await begin($)

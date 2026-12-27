@@ -30,6 +30,7 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   shortcut stopped the loading, a player showed the wrong thing, and recordings had
   silent holes (61 to 64). Now one helper works for all of them.
 - **0.19.0** Shortcuts for back and forward, Ctrl+Shift+Alt+Left and Right (66).
+- **0.20.0** Speed can be held and pulled: up is faster, down is slower (67).
 
 ## Where one could go on
 

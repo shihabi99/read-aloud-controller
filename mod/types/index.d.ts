@@ -20,9 +20,9 @@ export type Player = { status: PlayerStatus; at: number; total: number; load: Lo
 export type Size = 'large' | 'small' | 'minimum'
 export type BarProps = { player: Player; size: Size; isWriting: boolean }
 
-/** What a press on the player asks for. */
+/** What a press on the player asks for; `speed` alone is the next one. */
 export type Word = 'start' | 'again' | 'pause' | 'resume' | 'newest' | 'retry' | 'save' | 'speed'
-export type Act = { n: number; word?: Word; to?: number; size?: Size; say?: string }
+export type Act = { n: number; word?: Word; to?: number; size?: Size; speed?: number; say?: string }
 /** The acts not surely heard yet: a post may replace the one before it. */
 export type Post = { id: string; acts: Act[] }
 

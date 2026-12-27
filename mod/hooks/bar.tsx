@@ -1,7 +1,7 @@
 import type { ClientModule, ClientSurface, Elements } from 'claude-code'
 
 import type { Act, BarProps, Post, Size } from '../types'
-import { barsOf, CELL, dotsOf, goalOf, HEIGHTS, HIGH, partAt, ROW, shapeOf, shareAt, SIZES, thinOf, TIP } from './shape'
+import { barsOf, CELL, dotsOf, goalOf, HEIGHTS, HIGH, partAt, ROW, shapeOf, shareAt, SIZES, SPEEDS, thinOf, TIP } from './shape'
 import type { Key, Rect } from './shape'
 import { signOf } from './signs'
 import type { Sign } from './signs'
@@ -14,6 +14,10 @@ const STEP = 10
 const FRAME = 16
 /** How far the hand moves from one size to the next. */
 const POINT = 44
+/** The same from one speed to the next: all of them fit above the lower edge of the screen. */
+const NOTCH = 18
+/** A hand that moves less still clicks. */
+const STILL = 8
 const ORANGE = '#d97757'
 /** Deep enough for white numbers. */
 const DEEP = '#b85636'
@@ -49,6 +53,10 @@ type Live = {
   down: Key | null
   spot: number | null
   hold: { from: number; y: number; isDrag: boolean } | null
+  /** Speed held: from where the next step counts. */
+  notch: { y: number; isDrag: boolean } | null
+  /** The speed it was pulled to, shown until it is reported. */
+  pulled: { speed: number; when: number } | null
   isTold: boolean
   isMore: boolean
   /** What a press will lead to, shown until the next report. */
@@ -93,7 +101,7 @@ const begin = (props: BarProps): Live => {
   return {
     id: `${Date.now()}-${Math.random()}`, acts: [], count: 0,
     size, pos: -1, pull: 0, grow: 0,
-    hover: null, look: null, down: null, spot: null, hold: null, isTold: false, isMore: false,
+    hover: null, look: null, down: null, spot: null, hold: null, notch: null, pulled: null, isTold: false, isMore: false,
     guess: null, report: -1, heardAt: Date.now(), high: 0, wasFocused: false, frameAt: 0,
     frame: null, tick: null, tickMs: 0, tell: null,
   }
@@ -142,6 +150,8 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     // One that was on its way as the press was made says nothing about it.
     const count = player.after.split(',').find(one => one.startsWith(`${live.id} `))?.split(' ')[1]
     if (live.guess && Number(count) >= live.guess.by) live.guess = null
+    // Reports of the speeds on the way there may still come in; not for long.
+    if (live.pulled && !live.notch && (live.pulled.speed === player.speed || Date.now() - live.pulled.when > 2000)) live.pulled = null
     live.report = player.report
     // A player drawn anew gets a report made a while ago; one that seems older
     // than any that is still moving was made by another clock.
@@ -191,6 +201,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     live.down = null
     live.spot = null
     live.hold = null
+    live.notch = null
     live.pull = 0
   }
   if (live.wasFocused && !surface.isWindowFocused && live.down !== null) letGo()
@@ -203,6 +214,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     // The window became narrow or wide.
     else if (live.pos !== goal) move()
   }
+  const speed = live.pulled?.speed ?? player.speed
   const now = nowOf(live, props)
   const isTelling = live.hold !== null || live.isTold
   const shape = shapeOf({
@@ -293,7 +305,10 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     play, retry,
     back: () => step(-STEP),
     forward: () => step(STEP),
-    speed: () => send(live, surface, { word: 'speed' }),
+    speed: () => {
+      live.pulled = null
+      send(live, surface, { word: 'speed' })
+    },
     save: () => (now.isWhole ? send(live, surface, { word: 'save' }) : say('You can save it once all of it is loaded.')),
     new: () => {
       if (!player.isNewer && !player.isOther) return say('There is no new reply yet.')
@@ -326,12 +341,14 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       live.hover = part
       if (part === 'line' && now.has) live.spot = shareAt(shape, x) * now.total
       if (part === 'size' && thin !== 2) live.hold = { from, y: from, isDrag: false }
+      if (part === 'speed') live.notch = { y: from, isDrag: false }
       return glide()
     }
     if (e.type === 'move') {
       const was = `${live.hover} ${live.look}`
       if (live.spot !== null) live.spot = shareAt(shape, x) * now.total
       else if (live.hold) return drag(live.hold, from)
+      else if (live.notch) return dragSpeed(live.notch, from)
       else {
         live.hover = part
         live.look = part === 'line' ? shareAt(shape, x) : null
@@ -339,22 +356,47 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       }
       return glide()
     }
-    const { down, spot, hold } = live
+    const { down, spot, hold, notch } = live
     live.down = null
     live.spot = null
     live.hold = null
+    live.notch = null
     live.hover = part
     live.look = part === 'line' ? shareAt(shape, x) : null
     if (spot !== null) seek(spot)
     else if (hold?.isDrag) {
       live.pull = 0
       tell()
+    } else if (notch?.isDrag) {
+      // Each step was sent as it was made.
     } else if (down === part && down === 'size') {
       setSize(1, true)
       tell()
     } else if (down === part && down !== null && down !== 'line' && down !== 'size') run[down]()
     glide()
   })
+
+  /** Up is faster, down is slower, and at both ends it stops. */
+  const dragSpeed = (notch: { y: number; isDrag: boolean }, y: number) => {
+    if (!notch.isDrag) {
+      if (Math.abs(y - notch.y) <= STILL) return
+      // The first step comes as soon as it is a pull.
+      notch.isDrag = true
+      notch.y -= Math.sign(y - notch.y) * (NOTCH - STILL)
+    }
+    const steps = Math.trunc((notch.y - y) / NOTCH)
+    if (!steps) return
+    const was = SPEEDS.indexOf(live.pulled?.speed ?? player.speed)
+    const goal = was + steps
+    const to = Math.max(0, Math.min(SPEEDS.length - 1, goal))
+    // Far over the end: the way back counts from here.
+    notch.y = to === goal ? notch.y - steps * NOTCH : y
+    if (to === was) return
+    const speed = SPEEDS[to] ?? 1
+    live.pulled = { speed, when: Date.now() }
+    send(live, surface, { speed })
+    glide()
+  }
 
   const drag = (hold: { from: number; y: number; isDrag: boolean }, y: number) => {
     if (!hold.isDrag && Math.abs(y - hold.from) > 8) hold.isDrag = true
@@ -388,7 +430,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   }
   const words: Record<Exclude<Key, 'line'>, string> = {
     play: '', save: thin ? '' : 'Save', back: '10 s', forward: '10 s', new: thin || shape.drop > 0.5 ? 'New' : 'New reply',
-    speed: thin && !(live.isMore && width >= 430) ? `${player.speed}×` : `Speed ${player.speed}×`,
+    speed: thin && !(live.isMore && width >= 430) ? `${speed}×` : `Speed ${speed}×`,
     more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', retry: shape.thin === 2 ? '' : 'Try again',
   }
   const isWideMore = live.isMore && shape.drop > 0.9 && width >= 430
@@ -414,7 +456,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     const isGrey = isDim[key] === true
     const isUnder = live.hover === key && !isGrey
     const back = !isUnder ? NOTHING : live.down === key ? PRESSED : SHINE
-    const edge = key === 'new' && player.isNewer ? ORANGE : key === 'retry' ? WARN : key === 'size' && live.hold ? ORANGE : NOTHING
+    const edge = key === 'new' && player.isNewer ? ORANGE : key === 'retry' ? WARN : (key === 'size' && live.hold) || (key === 'speed' && live.notch) ? ORANGE : NOTHING
     const sign = signs[key]
     const word = words[key]
     const text = word !== '' && (

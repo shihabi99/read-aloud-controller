@@ -3,7 +3,7 @@ import type { Child, EngineInterface, Register } from 'claude-code'
 
 import type { Act, Load, Player, PlayerStatus, Size } from '../types'
 import { PRESSER_SCRIPT, PRESSER_START } from './presser'
-import { HALF_ROW, OVER, SIZES, UNDER } from './shape'
+import { HALF_ROW, OVER, SIZES, SPEEDS, UNDER } from './shape'
 
 const NOTHING: Player = { status: 'idle', at: 0, total: 0, load: 'none', isNewer: false, isOther: false, speed: 1, levels: '', report: 0, when: 0, after: '' }
 
@@ -22,7 +22,6 @@ const FAILED_MS = 60_000
 // The longest a helper may take to answer; its first start is the slowest.
 const MOST_WAIT_MS = 20_000
 const STEP = 10
-const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75]
 /** The helper's number for how the loading stands. */
 const LOADS: Load[] = ['none', 'more', 'waits', 'whole', 'failed', 'again']
 const PLACES = 120
@@ -418,17 +417,19 @@ const save = async ($: EngineInterface): Promise<string> => {
     : `The sound could not be saved: ${answer.replace(/^error /, '').slice(0, 160)}`
 }
 
-/** The next speed; the pitch of the voice stays. */
-const changeSpeed = async ($: EngineInterface): Promise<string> => {
-  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1
+/** A new speed; the pitch of the voice stays. */
+const changeSpeed = async ($: EngineInterface, to: number, isPulled: boolean): Promise<string> => {
+  // A pull goes over several: what it waits for is said at the first one only.
+  const isTold = isPulled && speed > 1
+  speed = to
   await $.store.set('speed', speed)
   // One that is not running yet is told as it starts.
   await tell($, `speed ${speed}`)
   await showAgain($, { speed })
   if (latest.status === 'reading' && speed < 1) void check($)
 
-  return latest.status === 'reading' && speed > 1
-    ? `${speed}× starts once some of the reply is loaded ahead: pause a little, or go back.`
+  return latest.status === 'reading' && speed > 1 && !isTold
+    ? `${isPulled ? 'The new speed' : `${speed}×`} starts once some of the reply is loaded ahead: pause a little, or go back.`
     : ''
 }
 
@@ -440,7 +441,7 @@ const takeSpeed = async ($: EngineInterface, by: number) => {
 }
 
 /** Does what was pressed on the player; the words to show for it. */
-const run = async ($: EngineInterface, { word, to, size: chosen, say }: Act, by: string): Promise<string> => {
+const run = async ($: EngineInterface, { word, to, size: chosen, speed: pulled, say }: Act, by: string): Promise<string> => {
   if (typeof say === 'string') return say.slice(0, 200)
   if (typeof to === 'number' && Number.isFinite(to)) return seek($, to, by)
   if (chosen && SIZES.includes(chosen)) {
@@ -449,11 +450,12 @@ const run = async ($: EngineInterface, { word, to, size: chosen, say }: Act, by:
 
     return ''
   }
+  if (typeof pulled === 'number' && SPEEDS.includes(pulled)) return changeSpeed($, pulled, true)
   if (word === 'pause' || word === 'resume') return toggle($, word, by)
   if (word === 'start' || word === 'again' || word === 'newest' || word === 'retry') return act($, word, by)
   if (word === 'save') return save($)
 
-  return word === 'speed' ? changeSpeed($) : ''
+  return word === 'speed' ? changeSpeed($, SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1, false) : ''
 }
 
 export const register: Register = on => {
