@@ -64,3 +64,8 @@ as `read-aloud-control.log`.
 
 Version 0.17.3. Made with Claude Code. This is not a product of Anthropic, and not
 supported by them.
+
+## License
+
+MIT, see `LICENSE`: anyone may use, change and share this, also in their own work, as long
+as the copyright line and the license text stay with it. It comes without any warranty.
