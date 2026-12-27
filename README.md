@@ -84,7 +84,7 @@ volume down while a paused reply goes on loading. It sends nothing to the intern
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.24.1. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Version 0.24.2. What changed in each version is in `docs/HISTORY.md`. Made with Claude
 Code. This is not a product of Anthropic, and not supported by them.
 
 ## License

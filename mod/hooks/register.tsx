@@ -33,6 +33,7 @@ const NOT_YET = 'It is still loading. You can reload it once all of it is loaded
 const KEPT = 'It could not be loaded again. The sound from before is still here.'
 const STILL_LOADING =
   'The microphone is holding up the rest of this reply. It goes on loading once the microphone is off.'
+const IN_A_MOMENT = 'The rest is on its way. It goes on by itself in a moment.'
 
 let helper: Promise<Child> | null = null
 let running: Child | null = null
@@ -380,18 +381,18 @@ const toggle = async ($: EngineInterface, word: string, by: string): Promise<str
   const mine = ++lastToggle
   const problem = await act($, () => (mine === lastToggle ? word : ''), by)
 
-  return problem || (word === 'resume' && mine === lastToggle && isHeldUp() ? STILL_LOADING : '')
+  return problem || (word === 'resume' && mine === lastToggle ? heldUp() : '')
 }
 
-/** Nothing more to hear until the microphone is off. */
-const isHeldUp = (): boolean =>
-  (latest.load === 'waits' || latest.load === 'again') && latest.status === 'paused' && latest.at >= latest.total - 0.3
+/** What to say where Play has nothing more to play yet. */
+const heldUp = (): string =>
+  latest.status !== 'paused' || latest.at < latest.total - 0.3 ? '' : latest.load === 'waits' ? STILL_LOADING : latest.load === 'again' ? IN_A_MOMENT : ''
 
 /** Ctrl+Shift+Space, in whatever program: like the round button. */
 const press = async ($: EngineInterface) => {
   const wasPaused = latest.status === 'paused'
   const problem = await act($, 'press').catch(() => '')
-  const words = problem || (wasPaused && isHeldUp() ? STILL_LOADING : '')
+  const words = problem || (wasPaused ? heldUp() : '')
   if (words) $.ui.toast(words)
 }
 

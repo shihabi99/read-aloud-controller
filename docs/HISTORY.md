@@ -47,6 +47,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   another reply in the page, which there mostly is not. Where the app loses its connection
   for some seconds, nothing of a reply is lost any more (76).
 - **0.24.1** Reload waits again until all of a reply is loaded. The rest of 0.24.0 stays.
+- **0.24.2** The microphone pressed while a reply is read live does not start it from zero any
+  more (78). Play pressed just after the microphone counts, and goes on by itself (79).
 
 ## Where one could go on
 

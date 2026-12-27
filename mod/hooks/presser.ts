@@ -73,8 +73,11 @@ public static class Mic {
   static readonly object gate = new object(); static AutomationElement pause; static Rect place = Rect.Empty, whole = Rect.Empty; static IntPtr window; static bool onHover, wasDown; static Thread eye;
   // One helper at a time, where two sessions have one each.
   static readonly Mutex turn = new Mutex(false, ~read-aloud-control.press~);
-  public static Action<int> Silence = delegate { }; public static Action Wake = delegate { };
+  public static Action<int> Silence = delegate { }; public static Action Wake = delegate { }, Slip = delegate { };
   public static volatile bool Held, IsOver; public static DateTime HeldAt;
+  // The button we pressed last, and when. The app may end the reading in between: then
+  // the button says Read aloud by the time our press arrives, and that starts it anew.
+  public static AutomationElement Pressed; public static DateTime PressedAt; public static volatile bool HasSlipped;
   // Hover does while the app reads unheard; else only the button going down.
   public static void Arm(AutomationElement button, Rect at, Rect all, IntPtr of, bool hover) {
     lock (gate) { pause = button; place = at; whole = all; window = of; onHover = hover; }
@@ -129,7 +132,7 @@ public static class Mic {
         try { isMine = turn.WaitOne(0); } catch (AbandonedMutexException) { isMine = true; }
         // The reading may be over since the last look: the button would start it.
         if (!isMine || button.Current.Name != ~Pause~) continue;
-        HeldAt = DateTime.UtcNow; Held = true;
+        HasSlipped = false; Pressed = button; PressedAt = HeldAt = DateTime.UtcNow; Held = true;
         ((InvokePattern)button.GetCachedPattern(InvokePattern.Pattern)).Invoke(); Silence(60); Thread.Sleep(60);
       } catch { Held = false; } finally { if (isMine) turn.ReleaseMutex(); }
       Console.Out.WriteLine(~!~); Console.Out.Flush();
@@ -192,7 +195,7 @@ public static class Ear {
   static string last = ~~, found = ~~;
   // From then on it is that one whose end counts: what is told late of the reply
   // before would else keep the first words of this one off the tape.
-  public static void Push(string id, object one) { lock (idle) { pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
+  public static void Push(string id, object one) { lock (idle) { Mic.PressedAt = DateTime.MinValue; pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
   // Whether the button says so still, or something newer: then what is told is past.
   static bool IsPast(object one, bool isStart) { try { string now = (one as AutomationElement).Current.Name; return isStart ? now.StartsWith(~Read aloud~) : now == ~Pause~ || now == ~Stop~; } catch { return false; } }
   static readonly System.Collections.Generic.HashSet<string> idle = new System.Collections.Generic.HashSet<string>();
@@ -200,10 +203,22 @@ public static class Ear {
   // the one of the reply being read says Stop; so does the button that stops Claude.
   static readonly System.Collections.Generic.HashSet<string> known = new System.Collections.Generic.HashSet<string>();
   public static bool IsKnown(string id) { lock (idle) return id != ~~ && known.Contains(id); }
+  // Those that began to read, and of which nothing else was told since.
+  static readonly System.Collections.Generic.HashSet<string> begun = new System.Collections.Generic.HashSet<string>();
   static void Begun(string id, AutomationElement one) {
     lock (idle) {
       DateTime at; bool isOurs = pushed.TryGetValue(id, out at) && (DateTime.UtcNow - at).TotalSeconds < 10; pushed.Remove(id);
-      if (idle.Remove(id) && !isOurs) NewAt = DateTime.UtcNow;
+      bool isIdle = idle.Remove(id);
+      // A start just after our press for the microphone is that press, come too late: one
+      // in time would have made the button say Resume. That it said Read aloud in between
+      // Windows may not tell, where it was short; and one start may be told twice.
+      bool isSlip = !isOurs && (DateTime.UtcNow - Mic.PressedAt).TotalSeconds < 2 && (isIdle || begun.Contains(id) && Id(Mic.Pressed) == id);
+      begun.Add(id);
+      // Gone on in the usual way: what is told of that once more is no late press.
+      if (!isSlip && Id(Mic.Pressed) == id) Mic.PressedAt = DateTime.MinValue;
+      // The tape at once: its first word comes half a second later.
+      if (isSlip && !Mic.HasSlipped) Mic.Slip();
+      if (isIdle && !isOurs || isSlip) { Mic.HasSlipped = isSlip; NewAt = DateTime.UtcNow; }
       known.Add(id); last = id; Read = one; EndedAt = DateTime.MinValue;
     }
   }
@@ -224,14 +239,14 @@ public static class Ear {
     string name = e.NewValue as string; if (name == null) return;
     if (name == ~Stop~ && IsKnown(Id(sender))) name = ~Pause~;
     if (name == ~Pause~) { string id = Id(sender); if (id == found) { found = ~~; return; } if (IsPast(sender, true)) { lock (idle) pushed.Remove(id); return; } Begun(id, sender as AutomationElement); StartedAt = DateTime.UtcNow; Mic.Wake(); }
-    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
+    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { begun.Remove(id); if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
     else if (IsMic(name)) BusyAt = DateTime.UtcNow;
     else if (name != ~Dictate~) return;
     Console.Out.WriteLine(~!~); Console.Out.Flush();
   }
 }
 '@).Replace('~', $q) } catch { $hasEar = $false }
-if ($hasEar -and $hasTape) { [Mic]::Silence = [Delegate]::CreateDelegate([Action[int]], [Tape].GetMethod('MuteIn')); [Mic]::Wake = [Delegate]::CreateDelegate([Action], [Tape].GetMethod('Wake')) }
+if ($hasEar -and $hasTape) { [Mic]::Silence = [Delegate]::CreateDelegate([Action[int]], [Tape].GetMethod('MuteIn')); [Mic]::Wake = [Delegate]::CreateDelegate([Action], [Tape].GetMethod('Wake')); [Mic]::Slip = [Delegate]::CreateDelegate([Action], [Tape].GetMethod('Slip')) }
 Add-Type -Namespace Win -Name Front -MemberDefinition ('[DllImport(' + $q + 'user32.dll' + $q + ')] public static extern IntPtr GetForegroundWindow(); [DllImport(' + $q + 'user32.dll' + $q + ')] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);')
 $A = [System.Windows.Automation.AutomationElement]
 $isButton = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
@@ -717,6 +732,23 @@ function Set-Failed([bool]$isReplaying) {
   if ($null -eq $script:at) { $script:at = if ($hasTape) { [Tape]::Total } else { 0 }; $script:isWaiting = $true }
   return 'paused'
 }
+# Our press for the microphone came too late and has started the reply from its first
+# word: that is what is done anyway for one that the microphone cut off, only unheard.
+# What was there stays, and the place.
+function Set-Slipped([bool]$isReplaying) {
+  if (-not $isReplaying -and $null -eq $script:at) { $script:at = [Tape]::Total }
+  if (-not [Tape]::IsAgain) { [Tape]::Again($script:isAnew) }
+  Start-Tape
+  [Tape]::Unmute()
+  Clear-Mic
+  $script:startAt = $script:sceneAt
+  $script:pushedAt = [DateTime]::UtcNow
+  $script:isCut = $false
+  $script:tries = 1
+  $script:wasPaused = $false
+  if ($isReplaying) { return 'replaying' }
+  return 'paused'
+}
 # Reads the cut reply on, unheard. Gives up after a few tries.
 function Start-Rest($scene) {
   $button = $scene.Resume
@@ -854,6 +886,7 @@ function Get-Found([bool]$isReplaying) {
     $script:wasPaused = $false
     $id = Get-Read $scene.Pause
     $isStarted = Test-Started
+    if ($isStarted -and [Mic]::HasSlipped -and $hasTape -and -not $script:isOver -and $id -ceq $script:from -and [Tape]::Total -gt 0 -and (Set-Quiet)) { return Set-Slipped $isReplaying }
     $isNew = $isStarted -or $script:isOver -or $script:isCut -or $script:isFailed -or $id -cne $script:from
     if (Test-Held-Mic) {
       # Its label may take a moment. Still reading after two seconds: let on.
@@ -925,6 +958,15 @@ function Get-Found([bool]$isReplaying) {
       if (Test-Free $scene) { Clear-Mic }
       return Get-Held $held
     }
+    # The app was quicker than our press, and ended the reading for the microphone.
+    if (([DateTime]::UtcNow - [Mic]::HeldAt).TotalSeconds -lt 1.5 -and $hasTape -and [Tape]::Total -gt 0.5 -and (Find-Own $scene)) {
+      if (-not $held) { $script:at = [Tape]::Total; $held = 'paused' }
+      # Our press may still arrive, and what it starts is recorded then.
+      if (([DateTime]::UtcNow - [Mic]::HeldAt).TotalSeconds -lt 0.7) { return $held }
+      Clear-Mic
+      Set-Cut
+      return $held
+    }
     # Given up by the app while it was held: not read to its end.
     Clear-Mic
     Set-Over $false
@@ -953,6 +995,8 @@ function Get-Found([bool]$isReplaying) {
     if ($held) { return Get-Held $held }
   } elseif (([DateTime]::UtcNow - $script:pushedAt).TotalSeconds -lt 5) {
     if ($hasEar -and [Ear]::EndedAt -gt $script:pushedAt -and (Test-Failed)) { return Set-Failed $isReplaying }
+    # The microphone cut this one off too, before it has got anywhere.
+    if ($hasEar -and [Ear]::EndedAt -gt $script:pushedAt -and -not $scene.CanLoad -and -not $scene.Resume -and [Tape]::IsAgain) { Set-Cut }
     if ($held) { return Get-Held $held }
   } elseif ($script:tries -gt 0 -and $hasTape -and [Tape]::IsAgain -and [Tape]::Silence -eq 0) {
     # Pressed, but nothing was read: try again.
@@ -1055,7 +1099,13 @@ function Set-Resumed($scene) {
     if ($own) { if ($hasEar) { [Mic]::Held = $false }; $scene.Target = $own; return Start-New $scene }
   }
   # A newer sound than that is always there while the app reads on.
-  if ($script:at -ge [Tape]::Total - 0.12) { return Resume-App $scene }
+  if ($script:at -ge [Tape]::Total - 0.12) {
+    # The microphone is off, and the rest only on its way: the press counts then.
+    $isComing = $scene.CanLoad -and -not $script:isFailed -and (Test-Missing)
+    $state = Resume-App $scene
+    $script:isWaiting = $isComing -and $state -eq 'paused'
+    return $state
+  }
   if ($scene.Resume -and -not $script:isOver -and -not (Test-Held-Mic)) { Push-Unheard $scene.Resume }
   return Start-Replay $script:at
 }

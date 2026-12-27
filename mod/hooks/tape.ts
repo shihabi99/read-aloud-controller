@@ -121,6 +121,8 @@ public static class Tape {
   // asked for it takes over only when it is all there: the old one is heard until then.
   static bool isAnew;
   public static void Again(bool anew) { lock (gate) { next = new Reel(); isAnew = anew; } }
+  // The app has begun the same reply again, unasked. What sounds still is the end of before.
+  public static void Slip() { Interlocked.Exchange(ref oldUntil, DateTime.UtcNow.AddMilliseconds(300).Ticks); lock (gate) { isAnew = next != null && isAnew; next = new Reel(); } }
   // False where the new one holds next to nothing, or had no room for all of it.
   public static bool Take(double least) { lock (gate) { if (next == null || next.written < Second * Math.Max(0.5, least) || next.blocks.Count >= Most) return false; main = next; next = null; return true; } }
   public static void Drop() { lock (gate) next = null; }
