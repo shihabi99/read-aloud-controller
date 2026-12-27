@@ -39,9 +39,13 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.23.0** Reload, at the end of the line: loads a reply again from the app, while the
   place and the old sound stay (74). Shown on a drawing first. The README is up to date
   again, and a test compares it with the player from now on (72).
+- **0.23.1** The beginning of a reply is not lost any more where Windows tells late, or never,
+  that a button changed: a click on the app's own speaker button is noticed by itself (65),
+  and what is told late of the reply before does not count for the new one (75). The log says
+  when the first sound came.
 
 ## Where one could go on
 
-One thing is open: a reply may lack its first second (65, 73). Ideas that were never asked
+One thing is open: the first second of a reply was clipped once, and why is not known (73). Ideas that were never asked
 for, so ask first: other languages than English, more than one window, a picture of what
 is being read in the conversation.

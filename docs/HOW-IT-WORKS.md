@@ -13,7 +13,8 @@ with any update: Claude desktop 20.3155 with Claude Code 2.1.358, December 2026.
        |-- room.ts: with several conversations open, one helper works for all
        |-- finds and presses the app's buttons (UI Automation, as a screen reader does)
        |-- hears at once when a button changes its name (class Ear)
-       |-- watches the pointer near the microphone button (class Mic)
+       |-- watches the pointer near the microphone button, and for a click on one of the
+       |   app's speaker buttons (class Mic)
        |-- the shortcuts Ctrl+Shift+Space, Ctrl+Shift+Alt+Left and Right (class Keys)
        '-- tape.ts: records the app's sound, plays it again, turns the app down
 
@@ -57,7 +58,10 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
 ## What is known about the app's page (seen)
 
 - A speaker button stands just after "Copy". It says "Read aloud", "Pause" or "Resume".
-  Only English names are known here.
+  Only English names are known here. While the app dials again after a lost connection it
+  says "Stop" (read in the app's code, never seen).
+- Asked what lies at a place (`FromPoint`), the app may answer only roughly the first time,
+  and rightly a moment later.
 - Rows far out of view are not in the page. While Claude works, the newest reply has no
   buttons at all.
 - **Whose button it is**: a row's id is `_r_nmu_<reply>›<reply>:<part>`.
@@ -131,5 +135,7 @@ cannot be reached any more while the newest of all is known.
 pressed), the answer, and then: `load` as above,
 `cut` the microphone ended the reading, `mic` held for the microphone or a call, `over`
 nothing is being read, `quiet` the app is turned down, `failed`, `tries`, `partial` the
-beginning or a piece is missing, `anew` it is being loaded again, `of` the reply on the recording, `key` Ctrl+Shift+Space is
+beginning or a piece is missing, `anew` it is being loaded again, `starts` how often a recording
+was begun (twice for one reply: its beginning was thrown away), `first` after how many ms its
+first sound came (-1: none yet; more than 1500 after a start: look whether something is missing), `of` the reply on the recording, `key` Ctrl+Shift+Space is
 ours, `last` the newest reply. `find` is only the player looking, not a press.

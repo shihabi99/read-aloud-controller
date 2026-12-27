@@ -65,3 +65,4 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | "Installed" is said only once it was seen running | It was said too early once: the version lay in the wrong folder |
 | A test compares the README with the player | It said 0.17.3 while the player was at 0.22.1: six versions had gone out, and nobody had looked at its end (72) |
 | Windows tells of a change; it is not asked for every moment | A look at the whole page takes time. At rest it looks every 15 s, only as a net |
+| A click on the app's own speaker button is watched for, and nothing is recorded ahead | Where Windows tells late of a start, the beginning was lost. To record all the time and keep the last seconds would mend it too, but the player says it keeps sound only while the app reads |

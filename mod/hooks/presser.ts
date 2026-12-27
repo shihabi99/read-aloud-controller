@@ -82,6 +82,23 @@ public static class Mic {
     eye = new Thread(Look); eye.IsBackground = true; eye.Start();
   }
   public static void Rest() { lock (gate) pause = null; }
+  // The app's window, watched for a click on one of its own speaker buttons: Windows
+  // may tell late, or never, what became of it. So the page is looked at after it.
+  static IntPtr app; static bool isOnSpeaker; static long firstLook = long.MaxValue, nextLook = long.MaxValue;
+  public static void Watch(IntPtr of) {
+    app = of; if (eye != null) return;
+    eye = new Thread(Look); eye.IsBackground = true; eye.Start();
+  }
+  static bool IsOnSpeaker() {
+    try {
+      Spot p; if (GetForegroundWindow() != app || !GetCursorPos(out p)) return false;
+      var one = AutomationElement.FromPoint(new Point(p.X, p.Y));
+      // The sign in the button may be a part of its own.
+      for (int i = 0; i < 3 && one != null; i++) { string name = one.Current.Name; if (name == ~Read aloud~ || name == ~Pause~ || name == ~Resume~) return true; one = TreeWalker.RawViewWalker.GetParent(one); }
+    } catch { }
+    return false;
+  }
+  static void Tell() { Console.Out.WriteLine(~!~); Console.Out.Flush(); }
   // Accessibility may measure in another scale than the pointer, where screens
   // differ: goes by the button's place within the window.
   public static Rect Real(Rect at, Rect all, IntPtr of) {
@@ -94,11 +111,18 @@ public static class Mic {
     int main = GetSystemMetrics(23) != 0 ? 2 : 1;
     for (;;) {
       AutomationElement button; Rect at, all; IntPtr of; bool hover; lock (gate) { button = pause; at = place; all = whole; of = window; hover = onHover; }
-      Thread.Sleep(button == null && !Held ? 150 : 20);
+      Thread.Sleep(button == null && !Held && GetForegroundWindow() != app ? 150 : 20);
       Spot p; bool was = IsOver;
       IsOver = !at.IsEmpty && GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y);
       // Going down, not being down: one click is one press.
-      bool isDown = GetAsyncKeyState(main) < 0, isPressed = isDown && !wasDown; wasDown = isDown;
+      bool isDown = GetAsyncKeyState(main) < 0, isPressed = isDown && !wasDown, isLetGo = wasDown && !isDown; wasDown = isDown;
+      // Asked twice: at first the app may only say roughly what lies there.
+      if (isPressed) isOnSpeaker = IsOnSpeaker();
+      else if (isLetGo && !isOnSpeaker) isOnSpeaker = IsOnSpeaker();
+      long tick = DateTime.UtcNow.Ticks;
+      if (isLetGo && isOnSpeaker) { isOnSpeaker = false; firstLook = tick + 1000000; nextLook = tick + 4000000; }
+      if (tick >= firstLook) { firstLook = long.MaxValue; Tell(); }
+      if (tick >= nextLook) { nextLook = long.MaxValue; Tell(); }
       if (!IsOver || button == null || Held || !(hover && !was || isPressed)) continue;
       bool isMine = false;
       try {
@@ -166,7 +190,11 @@ public static class Ear {
   // finds it: the look counts then, and what is told of it afterwards does not.
   static readonly System.Collections.Generic.Dictionary<string, DateTime> pushed = new System.Collections.Generic.Dictionary<string, DateTime>();
   static string last = ~~, found = ~~;
-  public static void Push(string id) { lock (idle) pushed[id] = DateTime.UtcNow; }
+  // From then on it is that one whose end counts: what is told late of the reply
+  // before would else keep the first words of this one off the tape.
+  public static void Push(string id, object one) { lock (idle) { pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
+  // Whether the button says so still, or something newer: then what is told is past.
+  static bool IsPast(object one, bool isStart) { try { string now = (one as AutomationElement).Current.Name; return isStart ? now.StartsWith(~Read aloud~) : now == ~Pause~; } catch { return false; } }
   static readonly System.Collections.Generic.HashSet<string> idle = new System.Collections.Generic.HashSet<string>();
   static void Begun(string id, AutomationElement one) {
     lock (idle) {
@@ -181,7 +209,7 @@ public static class Ear {
   static string Id(object one) { try { return string.Join(~.~, Array.ConvertAll((one as AutomationElement).GetRuntimeId(), Convert.ToString)); } catch { return ~~; } }
   // Windows calls On whenever something in the window is renamed.
   public static void Listen(IntPtr window) {
-    if (window == IntPtr.Zero || window == heard) return;
+    if (window == IntPtr.Zero) return; Mic.Watch(window); if (window == heard) return;
     if (heard != IntPtr.Zero) Automation.RemoveAllEventHandlers();
     Automation.AddAutomationPropertyChangedEventHandler(AutomationElement.FromHandle(window), TreeScope.Subtree, On, AutomationElement.NameProperty);
     heard = window;
@@ -190,8 +218,8 @@ public static class Ear {
   public static bool IsMic(string name) { return System.Text.RegularExpressions.Regex.IsMatch(name, ~^((Start|Stop|Finish|Cancel|Still uploading)(ing)? dictati(on|ng).?|Connecting.|Turn (on|off) microphone)$~); }
   static void On(object sender, AutomationPropertyChangedEventArgs e) {
     string name = e.NewValue as string; if (name == null) return;
-    if (name == ~Pause~) { string id = Id(sender); if (id == found) { found = ~~; return; } Begun(id, sender as AutomationElement); StartedAt = DateTime.UtcNow; Mic.Wake(); }
-    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
+    if (name == ~Pause~) { string id = Id(sender); if (id == found) { found = ~~; return; } if (IsPast(sender, true)) { lock (idle) pushed.Remove(id); return; } Begun(id, sender as AutomationElement); StartedAt = DateTime.UtcNow; Mic.Wake(); }
+    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
     else if (IsMic(name)) BusyAt = DateTime.UtcNow;
     else if (name != ~Dictate~) return;
     Console.Out.WriteLine(~!~); Console.Out.Flush();
@@ -220,7 +248,7 @@ function Get-AppWindow {
 function Get-Id($button) { try { return $button.GetRuntimeId() -join '.' } catch { return '' } }
 # Our own press on a button that says Read aloud.
 function Push-Start($button) {
-  if ($hasEar) { [Ear]::Push((Get-Id $button)) }
+  if ($hasEar) { [Ear]::Push((Get-Id $button), $button) }
   $script:startAt = [DateTime]::UtcNow
   Push-Button $button
 }
@@ -1242,7 +1270,7 @@ while ($null -ne ($line = [Room]::Next())) {
   if ($script:isKept) { $script:isKept = $false; [Console]::Out.WriteLine('!kept') }
   [Console]::Out.Flush()
   $id = [string]$script:from
-  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
+  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
   if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + $(if ($line -ne 'find') { ' by ' + [Room]::By }) + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
 }
 if ($hasTape) { [void][Tape]::Still(); if (Get-Quiet) { try { Stop-Unheard } catch { } }; [Tape]::Halt(); try { Set-Loud } catch { } }

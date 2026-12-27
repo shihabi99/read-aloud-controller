@@ -7,6 +7,8 @@
 //   page <msg> ...   the replies in the page ("-" for none); one that left it and
 //                    comes back says what it said
 //   latency <ms>     from the click to the first sound
+//   redial <ms>      from the next click on, the app loses its connection as it loads: the
+//                    button says Stop for so long, and the sound comes after that (0: no more)
 //   say              prints the names of the buttons, and how much voice there was
 //                    since the last start
 //   tail <msg>       a newer reply is written: its buttons stand below all rows,
@@ -37,7 +39,7 @@ public static class PageLab {
   [DllImport("winmm.dll")] static extern int waveOutSetVolume(IntPtr h, uint both);
   [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr h);
   [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr h, IntPtr head, int size);
-  static volatile bool isTone, isDone, isLow, isCut; static int latency = 500; static long soundAt, played;
+  static volatile bool isTone, isDone, isLow, isCut; static int latency = 500, redial = 0; static long soundAt, played;
   static void Sound() {
     const int Rate = 48000, N = 960, Count = 6, Room = 48 + N * 2; IntPtr h; long at = 0; int slot = 0;
     IntPtr format = Marshal.AllocHGlobal(18), room = Marshal.AllocHGlobal(Count * Room);
@@ -81,11 +83,13 @@ public static class PageLab {
     if (tail == null) return; string label = Forget(tail); page.Children.Remove(below); int at = page.Children.IndexOf(tailRow); if (at >= 0) page.Children.RemoveAt(at); else at = page.Children.Count;
     page.Children.Insert(at, Of("relative", null, Of("group/message-row relative flex", Name(tail), Words(), Buttons(tail, label)))); page.Children.Add(Of("relative rounded-lg", null, Of("cds-message-bubble", "_r_" + (own++) + "_", Words()))); tail = null;
   }
+  static void Later(int ms, Action what) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += delegate { t.Stop(); what(); }; t.Start(); }
   static void Clicked(string id, Button b) {
     string was = (string)b.Content; Tell("clicked " + was + " of " + id);
     // As the page draws: a moment later.
     var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) }; t.Tick += delegate { t.Stop();
-      if (was == "Read aloud") { away.Clear(); isTone = false; Interlocked.Exchange(ref played, 0); isCut = true; foreach (var one in speakers) one.Value.Content = one.Value == b ? "Pause" : "Read aloud"; Interlocked.Exchange(ref soundAt, DateTime.UtcNow.AddMilliseconds(latency).Ticks); isTone = true; }
+      if (was == "Read aloud") { away.Clear(); isTone = false; Interlocked.Exchange(ref played, 0); isCut = true; foreach (var one in speakers) one.Value.Content = one.Value == b ? "Pause" : "Read aloud"; Interlocked.Exchange(ref soundAt, DateTime.UtcNow.AddMilliseconds(latency + redial).Ticks); isTone = true; if (redial > 0) { Later(100, delegate { if ((string)b.Content == "Pause") b.Content = "Stop"; }); Later(100 + redial, delegate { if ((string)b.Content == "Stop") b.Content = "Pause"; }); } }
+      else if (was == "Stop") { isTone = false; isCut = true; b.Content = "Read aloud"; }
       else if (was == "Pause") { isTone = false; isCut = true; b.Content = "Resume"; } else { b.Content = "Pause"; Interlocked.Exchange(ref soundAt, 0); isTone = true; } }; t.Start();
   }
   static void Do(string line) {
@@ -103,6 +107,7 @@ public static class PageLab {
     if (p[0] == "spoken") { string id = "spoken:" + p[1]; var row = p.Length > 2 ? Of("cds-message-bubble", "_r_" + (own++) + "_", Words()) : Of("group/message-row relative flex", "_r_nmu_" + id, Words(), Buttons(id, "Read aloud")); page.Children.Insert(below == null || tail == null ? page.Children.Count : page.Children.IndexOf(below), Of("relative rounded-lg", null, row)); }
     if (p[0] == "silent") { int at = page.Children.IndexOf(below); page.Children.Insert(at, Of("relative rounded-lg", null, Of("group/message-row relative flex", null, Words()))); page.Children.Insert(at + 1, Of("relative rounded-lg", null, Of("group/message-row relative flex", Name(p[1] + ":grp:th1"), Words()))); }
     if (p[0] == "more") { Forget(tail); page.Children.Remove(below); tail = null; Tail(p[1]); }
+    if (p[0] == "redial") redial = int.Parse(p[1]);
     if (p[0] == "latency") latency = int.Parse(p[1]);
     if (p[0] == "page") { var old = away; foreach (var one in speakers) old[one.Key] = (string)one.Value.Content; page.Children.Clear(); speakers.Clear(); tail = null; below = null; foreach (string id in p) if (id.StartsWith("msg_")) { page.Children.Add(Row(id)); if (old.ContainsKey(id)) speakers[speakers.Count - 1].Value.Content = old[id]; } }
     if (p[0] == "say") { string o = "names"; foreach (var one in speakers) o += " " + one.Key + "=" + one.Value.Content; Tell(o + " played=" + Interlocked.Read(ref played) * 1000 / 48000 + " mic=" + mic.Content + (isTone ? " tone" : " still")); }

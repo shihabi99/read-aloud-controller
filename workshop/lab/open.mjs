@@ -16,15 +16,17 @@ const EVEN = `
   // How loud each tenth of a second is: the stand-in's voice never changes.
   public static string Even() { var all = new List<string>(); byte[] x = Part(0, int.MaxValue); for (int at = 0; at + 4800 <= x.Length; at += 4800) { int top = 0; for (int i = 0; i < 4800; i += 2) top = Math.Max(top, Math.Abs((int)BitConverter.ToInt16(x, at + i))); all.Add(top.ToString()); } return string.Join(~ ~, all.ToArray()); }`
 const MOUSE = `public static class Mouse {
-  public static volatile bool IsOverIt, IsDown;
+  public static volatile bool IsOverIt, IsDown, IsOnSpeaker;
   static void Later(int ms, int hold, bool isPress) { var t = new Thread(() => { Thread.Sleep(ms); IsOverIt = true; if (isPress) IsDown = true; Thread.Sleep(hold); IsDown = false; if (!isPress) IsOverIt = false; }); t.IsBackground = true; t.Start(); }
   public static void PressIn(int ms) { Later(ms, 120, true); }
   public static void BrushIn(int ms) { Later(ms, 150, false); }
 }
 `
 /** `isBroken`: the part with the tape does not compile, as on another Windows.
- *  `late`: Windows tells so many milliseconds later that a reading has begun. */
-const make = (isBroken, late) => {
+ *  `late`: Windows tells so many milliseconds later that a reading has begun.
+ *  `slow`: it tells of every change so much later, in the same order; `lost`: never
+ *  of a button that now bears such a name. */
+const make = (isBroken, late, slow, lost) => {
   let tape = tapeOf(APP)
   tape = swap(tape, 'public static bool Down() {', LOOKS + '\n  public static bool Down() {')
   tape = swap(tape, 'static byte[] Part(long at', EVEN + '\n  static byte[] Part(long at')
@@ -33,7 +35,22 @@ const make = (isBroken, late) => {
   all = swap(all, 'public static class Mic {', MOUSE + 'public static class Mic {')
   all = swap(all, 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
   all = swap(all, 'GetAsyncKeyState(main) < 0', 'Mouse.IsDown')
+  // Versions before 0.23.1 did not watch for a click on the app's own speaker buttons.
+  if (all.includes('static bool IsOnSpeaker() {')) {
+    all = swap(all, 'static bool IsOnSpeaker() {', 'static bool IsOnSpeaker() { if (Mouse.IsDown) return Mouse.IsOnSpeaker;')
+    // The stand-in is never the window in front, as the app is when one clicks in it.
+    all = swap(all, 'GetForegroundWindow() != app ? 150', 'app == IntPtr.Zero ? 150')
+  }
   if (late) all = swap(all, 'if (name == ~Pause~) {', `if (name == ~Pause~) { System.Threading.Thread.Sleep(${late});`)
+  if (slow || lost) all = swap(all, `static void On(object sender, AutomationPropertyChangedEventArgs e) {
+    string name = e.NewValue as string; if (name == null) return;`, `static readonly System.Collections.Generic.Queue<Action> line = new System.Collections.Generic.Queue<Action>(); static Thread teller;
+  static void Tell() { for (;;) { Action one = null; lock (line) if (line.Count > 0) one = line.Dequeue(); if (one == null) Thread.Sleep(2); else one(); } }
+  static void On(object sender, AutomationPropertyChangedEventArgs e) {
+    string name = e.NewValue as string; if (name == null || System.Text.RegularExpressions.Regex.IsMatch(name, ~^(${lost || 'none'})$~)) return;
+    DateTime due = DateTime.UtcNow.AddMilliseconds(${slow});
+    lock (line) { line.Enqueue(delegate { double ms = (due - DateTime.UtcNow).TotalMilliseconds; if (ms > 0) Thread.Sleep((int)ms); Heard(sender, name); }); if (teller == null) { teller = new Thread(Tell); teller.IsBackground = true; teller.Start(); } }
+  }
+  static void Heard(object sender, string name) {`)
   all = swap(all, 'function Get-Folder { ', `function Get-Folder { return '${ROOM}'; `)
   return swap(all, "  if ($line -like 'speed *')", `  if ($line -like 'lab *') { try { $r = (Invoke-Expression $line.Substring(4) | Out-String).Trim() } catch { $r = 'ERR ' + $_.Exception.Message }; [Console]::Out.WriteLine('= lab ' + ($r -replace '\\s+', ' ')); [Console]::Out.Flush(); continue }
   if ($line -like 'speed *')`)
@@ -55,10 +72,10 @@ const pageOf = ids => {
  *   page     an open stand-in to share; else one of its own, with `ids`
  *   slowly   each look takes as long as on the real page
  */
-export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, name = '' } = {}) => {
+export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, slow = 0, lost = '', name = '' } = {}) => {
   let answered, isActing = false, isLooking = false, isStale = false, isDeaf = false, timer = null, pace = 0, last = ''
   const now = { state: '', at: 0, total: 0, load: '', other: '', words: '' }
-  const helper = start(make(isBroken, late), line => { if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line === '!back' || line === '!forward') (now.jumps ??= []).push(line); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
+  const helper = start(make(isBroken, late, slow, lost), line => { if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line === '!back' || line === '!forward') (now.jumps ??= []).push(line); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
   if (!isBroken) helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 500)))
   let queue = Promise.resolve()
   const ask = what => queue = queue.then(() => new Promise(done => { answered = done; helper.stdin.write(what + '\n') }))
@@ -111,6 +128,8 @@ export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = fal
     uneven: async () => { const all = (await lab('[Tape]::Even()')).split(' ').filter(Boolean).map(Number).slice(1, -1), most = all.toSorted((a, b) => a - b)[all.length >> 1]; return all.filter(x => Math.abs(x - most) > most / 6) },
     /** All of its voice is on the tape, and nothing else. */
     whole: async what => { const lack = await me.missing(); is(what, Math.abs(lack) < 0.35, `${lack.toFixed(2)} s missing, ${now.words}`) },
+    /** A click with the mouse on the app's own speaker button of that reply. */
+    click: async id => { await lab('[Mouse]::IsOnSpeaker = $true; [Mouse]::IsDown = $true'); await wait(70); page.tell('click ' + id); await lab('[Mouse]::IsDown = $false') },
     mouse: (over, down) => lab(`[Mouse]::IsOverIt = $${over}; [Mouse]::IsDown = $${down}`),
     /** What the app's own buttons were pressed to do since `n` lines ago. */
     clicks: n => page.said.slice(n).filter(l => l.includes(' clicked ')).map(l => l.replace(/^\d+ clicked /, '')),

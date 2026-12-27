@@ -131,7 +131,10 @@ public static class Tape {
   // up to a short silence, is the end of that one. Else it would begin the tape,
   // with the whole wait for the first word behind it.
   static long oldUntil; static int calm;
-  public static void Begin(DateTime at) { Interlocked.Exchange(ref oldUntil, at == DateTime.MinValue ? 0 : at.AddMilliseconds(300).Ticks); Clear(); }
+  // For the log: how often a recording was begun, and after how many ms the first sound
+  // of the last one came (-1: none yet).
+  public static int Starts; static long beganAt, firstAt; public static long First { get { lock (gate) return firstAt == 0 ? -1 : (firstAt - beganAt) / 10000; } }
+  public static void Begin(DateTime at) { Interlocked.Exchange(ref oldUntil, at == DateTime.MinValue ? 0 : at.AddMilliseconds(300).Ticks); Clear(); lock (gate) { Starts++; beganAt = DateTime.UtcNow.Ticks; firstAt = 0; } }
   static bool IsOld(bool isLoud, int length) {
     if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref oldUntil)) { calm = 0; return false; }
     calm = isLoud ? 0 : calm + length; if (calm > Second * 3 / 50) Interlocked.Exchange(ref oldUntil, 0);
@@ -142,7 +145,7 @@ public static class Tape {
   static void Keep(byte[] part) {
     lock (gate) {
       var r = next ?? main;
-      if (r.written == 0) { int i = 0; while (i < part.Length && IsQuiet(part, i)) i += Size; if (i >= part.Length) return; }
+      if (r.written == 0) { int i = 0; while (i < part.Length && IsQuiet(part, i)) i += Size; if (i >= part.Length) return; if (firstAt == 0) firstAt = DateTime.UtcNow.Ticks; }
       for (int i = 0; i < part.Length; i += Size) if (!IsQuiet(part, i)) r.loudAt = r.written + i;
       foreach (byte one in part) {
         if (r.written % Second == 0) { if (r.blocks.Count >= Most) return; r.blocks.Add(new byte[Second]); }
