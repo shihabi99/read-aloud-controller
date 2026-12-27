@@ -417,6 +417,30 @@ test('Speed held and pulled: down is slower, up is faster, and it stops at both 
   await ui.unmount()
 })
 
+test('Speed held and pulled sideways: left is slower, right is faster, also mixed with up and down', async ($, on) => {
+  const { clock, sent } = setUp(on, () => 'paused 30.00 40.00 0', { speed: 1.5 })
+  const { ui, point } = await begin($)
+  await clock.advance(100)
+  const pull = async (...ways: [number, number][]) => {
+    sent.length = 0
+    await point('down', AT.speed, ROW_Y)
+    for (const [x, y] of ways) await point('move', AT.speed + x, ROW_Y + y)
+    const [x, y] = ways.at(-1) ?? [0, 0]
+    await point('up', AT.speed + x, ROW_Y + y)
+    await clock.settle()
+    return sent.filter(what => what.startsWith('speed'))
+  }
+  expect(await pull([-5, 0], [-10, 0], [-28, 0])).toEqual(['speed 1.25', 'speed 1'])
+  expect(await pull([10, 0], [28, 0])).toEqual(['speed 1.25', 'speed 1.5'])
+  // A hand does not go quite straight: the way it goes further counts.
+  expect(await pull([-10, -6], [-28, -12])).toEqual(['speed 1.25', 'speed 1'])
+  expect(await pull([-6, -10], [-12, -28])).toEqual(['speed 1.25', 'speed 1.5'])
+  // Round a corner: right, then on upwards.
+  expect(await pull([10, 0], [10, -18])).toEqual(['speed 1.75', 'speed 2'])
+  expect(await pull([300, 0], [280, 0])).toEqual(['speed 1.75'])
+  await ui.unmount()
+})
+
 test('a pull to a higher speed while the app reads says once why it waits', async ($, on) => {
   const { clock, toasts } = setUp(on, () => 'reading 30.00 30.00 0')
   const { ui, point } = await begin($)

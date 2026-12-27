@@ -14,7 +14,7 @@ const STEP = 10
 const FRAME = 16
 /** How far the hand moves from one size to the next. */
 const POINT = 44
-/** The same from one speed to the next: all of them fit above the lower edge of the screen. */
+/** The same from one speed to the next, any way: all of them fit above the lower edge of the screen. */
 const NOTCH = 18
 /** A hand that moves less still clicks. */
 const STILL = 8
@@ -54,7 +54,7 @@ type Live = {
   spot: number | null
   hold: { from: number; y: number; isDrag: boolean } | null
   /** Speed held: from where the next step counts. */
-  notch: { y: number; isDrag: boolean } | null
+  notch: { x: number; y: number; isDrag: boolean } | null
   /** The speed it was pulled to, shown until it is reported. */
   pulled: { speed: number; when: number } | null
   isTold: boolean
@@ -341,14 +341,14 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       live.hover = part
       if (part === 'line' && now.has) live.spot = shareAt(shape, x) * now.total
       if (part === 'size' && thin !== 2) live.hold = { from, y: from, isDrag: false }
-      if (part === 'speed') live.notch = { y: from, isDrag: false }
+      if (part === 'speed') live.notch = { x, y: from, isDrag: false }
       return glide()
     }
     if (e.type === 'move') {
       const was = `${live.hover} ${live.look}`
       if (live.spot !== null) live.spot = shareAt(shape, x) * now.total
       else if (live.hold) return drag(live.hold, from)
-      else if (live.notch) return dragSpeed(live.notch, from)
+      else if (live.notch) return dragSpeed(live.notch, x, from)
       else {
         live.hover = part
         live.look = part === 'line' ? shareAt(shape, x) : null
@@ -376,21 +376,27 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     glide()
   })
 
-  /** Up is faster, down is slower, and at both ends it stops. */
-  const dragSpeed = (notch: { y: number; isDrag: boolean }, y: number) => {
+  /** Up or right is faster, down or left is slower, and at both ends it stops. */
+  const dragSpeed = (notch: { x: number; y: number; isDrag: boolean }, x: number, y: number) => {
+    // No hand goes quite straight: the way it went further counts.
+    const isAcross = Math.abs(x - notch.x) > Math.abs(y - notch.y)
+    let far = isAcross ? x - notch.x : notch.y - y
     if (!notch.isDrag) {
-      if (Math.abs(y - notch.y) <= STILL) return
+      if (Math.abs(far) <= STILL) return
       // The first step comes as soon as it is a pull.
       notch.isDrag = true
-      notch.y -= Math.sign(y - notch.y) * (NOTCH - STILL)
+      far += Math.sign(far) * (NOTCH - STILL)
     }
-    const steps = Math.trunc((notch.y - y) / NOTCH)
+    const steps = Math.trunc(far / NOTCH)
     if (!steps) return
     const was = SPEEDS.indexOf(live.pulled?.speed ?? player.speed)
     const goal = was + steps
     const to = Math.max(0, Math.min(SPEEDS.length - 1, goal))
-    // Far over the end: the way back counts from here.
-    notch.y = to === goal ? notch.y - steps * NOTCH : y
+    // What is over counts for the next step; far over the end it does not, so
+    // that the way back counts from here.
+    const rest = to === goal ? far - steps * NOTCH : 0
+    notch.x = isAcross ? x - rest : x
+    notch.y = isAcross ? y : y + rest
     if (to === was) return
     const speed = SPEEDS[to] ?? 1
     live.pulled = { speed, when: Date.now() }

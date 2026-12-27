@@ -30,7 +30,7 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | One main button that changes, not two | Two for the same thing were confusing |
 | Low, with no empty space around it | It must not take room from the conversation |
 | Three sizes; one button, pressed and dragged | Small and narrow windows; minimum has no sound picture. The size, the speed and hiding it are remembered |
-| Speed held and pulled: up is faster, down is slower, one step at a time, heard at once, and it stops at both ends. A click still goes to the next one | Asked for: with clicks alone, one step slower was five clicks, through all the others. Pulled as Size is, so there is one thing to learn |
+| Speed held and pulled: up or right is faster, down or left is slower, one step at a time, heard at once, and it stops at both ends. A click still goes to the next one | Asked for: with clicks alone, one step slower was five clicks, through all the others. Pulled as Size is, so there is one thing to learn. Sideways was asked for right after. No hand goes quite straight, so the way it went further counts |
 | Quiet main button, white on dark and dark on light, like the app's microphone button | An orange one was too loud. Orange is only for where the sound is |
 | Round line ends, and a circle that grows under the mouse | Square ones looked unfinished |
 | The time shows above the line under the mouse; the time on the left stays | Beside it, the numbers pushed each other |

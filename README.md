@@ -4,7 +4,7 @@ A small player above the message box of Claude Code in the Claude desktop app. I
 controls the app's own "Read aloud", in Claude's own voice.
 
 - Play, pause, go back, go forward, or click anywhere on the line
-- Slower and faster: hold **Speed** and move the mouse up or down, or click it for the next speed
+- Slower and faster: hold **Speed** and move the mouse up or right for faster, down or left for slower, or click it for the next speed
 - "New reply" lights up when Claude has written something new, and reads it
 - A paused reply goes on loading, and you can see when all of it is there
 - Save a reply as a sound file (it goes into Downloads)
