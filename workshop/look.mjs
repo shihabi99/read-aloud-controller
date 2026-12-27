@@ -76,8 +76,8 @@ else { Say 'changed' "the newest reply's strip" 'no row is found above it' }
 `)
 const lines = said.split('\n').map(l => l.split(' | ')).filter(l => l.length === 3)
 for (const [how, what, why] of lines) console.log(how.padEnd(17), what + (why === '-' ? '' : ' — ' + why))
-// The helper's own look, once, up to the names. Nothing in it presses a button.
-const all = scriptOf(''), helper = all.slice(0, all.indexOf('function Push-Button(')).replaceAll('Get-Process no-such-app', 'Get-Process claude')
+// The helper's own look, once, up to the names. Nothing in it presses a button. It works alone: the players' helper is left out of it.
+const all = scriptOf(''), helper = all.slice(0, all.indexOf('function Push-Button(')).replaceAll('Get-Process no-such-app', 'Get-Process claude').replace('[Room]::Join()', '')
 const known = (await run(helper + "\n$scene = Read-Scene\nif ($scene.Last) { 'last ' + $script:isTail + ' ' + $script:lastKey } else { 'none' }")).split('\n').findLast(l => /^(last|none)/.test(l)) ?? 'nothing said'
 const how = known.startsWith('last True') || /^last False (msg_|[a-z]+:)/.test(known) ? 'ok' : known.startsWith('last') ? 'changed' : 'cannot tell now'
 console.log(how.padEnd(17) + 'the helper knows the newest reply by its name — ' + known + (how === 'changed' ? ' (or it is scrolled up, out of the page)' : ''))

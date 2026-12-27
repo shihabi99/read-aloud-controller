@@ -1,3 +1,4 @@
+import { ROOM_SOURCE } from './room'
 import { TAPE_SOURCE } from './tape'
 
 // Finds the app's own read-aloud button through Windows accessibility, which
@@ -17,7 +18,7 @@ import { TAPE_SOURCE } from './tape'
 //   speed <times>  how fast the tape plays; no answer, like the next two
 //   turn           Claude has finished a turn: the page may end in a new reply
 //   forget         another conversation is open: nothing is held any more
-//   keys on|off    whether Ctrl+Shift+Space is ours, in every program
+//   keys on|off    whether this player wants Ctrl+Shift+Space, in every program
 // A pause or a jump back leaves the app reading, too quiet to hear, so the rest
 // of the reply goes on loading; the sound then comes from the tape.
 // The app drops its reading when the microphone is started, unless the reading
@@ -34,14 +35,21 @@ import { TAPE_SOURCE } from './tape'
 // reply waits, "other" that another one is in view. The app's sound is kept in memory
 // only while it reads. A line "!" comes unasked, the moment the label
 // of a read-aloud button changes or a replay runs out, and "!key" as Ctrl+Shift+Space
-// is pressed. It exits when its input closes.
+// is pressed; "!speed <times>" says that another player changed the speed. It exits
+// when its input closes. With several conversations open one helper does the work
+// for all of their players: see room.ts.
 // The script comes in as the first line, its line ends as '@@': it is longer
 // than a Windows command line may be.
 export const PRESSER_START =
   "Invoke-Expression ([Console]::In.ReadLine().Replace('@@', [string][char]10))"
 export const PRESSER_SCRIPT = `
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
 $q = [string][char]34
+Add-Type -ReferencedAssemblies System.Core -TypeDefinition (@'
+${ROOM_SOURCE}
+'@).Replace('~', $q)
+# Goes on from here only in the helper that does the work.
+[Room]::Join()
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
 $hasTape = $true
 try { Add-Type -TypeDefinition (@'
 ${TAPE_SOURCE}
@@ -426,6 +434,8 @@ $script:newer = ''
 $script:chosen = ''
 # When Claude last finished a turn, and since when an unseen reply is last.
 $script:turnAt = [DateTime]::MinValue
+# Since when the last reply of the page is the last one.
+$script:lastSince = [DateTime]::MinValue
 $script:fresh = ''
 $script:freshAt = [DateTime]::MinValue
 function Add-Seen($scene, $but) {
@@ -455,7 +465,9 @@ function Find-Newer($scene, [bool]$isPaused) {
     return
   }
   if ($script:fresh -cne $key) { $script:fresh = $key; $script:freshAt = $now }
-  $isNew = ($now - $script:turnAt).TotalSeconds -lt 30
+  # One that stood there before the turn ended is not from it: that was another
+  # conversation's.
+  $isNew = ($now - $script:turnAt).TotalSeconds -lt 30 -and $script:lastSince -gt $script:turnAt.AddSeconds(-5)
   # One that was taken for new in a page not known here: this is it, more likely.
   if ($isKnown -and ($isPaused -or ($script:newer -and -not $script:seen[$script:newer]))) { $isNew = $true }
   if ($isNew) { $script:newer = $key; $script:turnAt = [DateTime]::MinValue }
@@ -495,7 +507,7 @@ function Read-Scene {
   if ($scene.Pause) { $script:readAt = $began; $script:hasMic = -not $scene.IsCall -and ($scene.CanLoad -or $scene.IsBusy) }
   if ($scene.Last) {
     $key = Get-Key $scene.Last
-    if ($key -cmatch $script:named) { $script:lastKey = $key } else { $scene.Last = $null }
+    if ($key -cmatch $script:named) { if ($script:lastKey -cne $key) { $script:lastSince = $began }; $script:lastKey = $key } else { $scene.Last = $null }
     if ($key -clike '_r_*') { $script:nameless = $key }
     $script:isTail = -not $script:isInRow -and $key -clike 'msg_*'
     if ($script:isTail) { $script:strip = $key } elseif ($script:strip) { Join-Strip $scene }
@@ -1119,22 +1131,35 @@ if ($hasTape) { try { if ([Hush]::WasLeft()) { try { Stop-Unheard } catch { }; [
 $log = Join-Path ([IO.Path]::GetTempPath()) 'read-aloud-control.log'
 try { if ((Get-Item $log -ErrorAction Stop).Length -gt 200000) { Remove-Item $log } } catch { }
 $noted = ''
-while ($null -ne ($line = [Console]::In.ReadLine())) {
-  if ($line -like 'speed *') { if ($hasTape) { [Tape]::Speed = [double]::Parse($line.Substring(6), $plain) }; continue }
+# The player that chose what is on the tape; 0 where that was the app's own button.
+$script:holder = 0
+$stood = ''
+$other = ''
+while ($null -ne ($line = [Room]::Next())) {
+  if ($line -like 'speed *') { if ($hasTape) { [Tape]::Speed = [double]::Parse($line.Substring(6), $plain) }; [Room]::Pass('!' + $line); continue }
   if ($line -eq 'turn') { $script:turnAt = [DateTime]::UtcNow; continue }
-  if ($line -like 'keys *') { if ($hasEar) { [Keys]::Set($line -eq 'keys on') }; continue }
-  if ($line -eq 'forget') { try { Clear-All } catch { }; continue }
+  if ($line -like 'keys*') { if ($hasEar) { [Keys]::Set([Room]::WantsKeys) }; continue }
+  # /clear in one conversation leaves alone what is read in another.
+  if ($line -eq 'forget') { if (-not $script:holder -or $script:holder -eq [Room]::By -or -not [Room]::IsHere($script:holder)) { try { Clear-All } catch { } }; continue }
   if ($line -eq 'save' -or $line -like 'picture *') {
     try { $answer = if ($line -eq 'save') { Save-Tape } else { 'picture ' + [Tape]::Picture([int]$line.Substring(8)) } } catch { $answer = 'error ' + ($_.Exception.Message -replace '\\s+', ' ') }
     [Console]::Out.WriteLine('= ' + $answer)
     [Console]::Out.Flush()
     continue
   }
-  $other = ''
   try {
-    $state = [string](Get-State $line)
-    if ($state -eq 'idle' -and (Test-Whole)) { $state = 'done' }
-    if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
+    # Another player asked this a moment ago: only the time has moved on.
+    if ([Room]::IsKnown -and $stood -and -not ($hasTape -and [Tape]::IsPlaying -and [Tape]::HasEnded)) { $state = $stood }
+    else {
+      $stood = ''
+      $other = ''
+      $was = $script:from
+      $state = [string](Get-State $line)
+      if ($script:from -cne $was) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
+      if ($state -eq 'idle' -and (Test-Whole)) { $state = 'done' }
+      if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
+      $stood = $state
+    }
     $total = if ($hasTape) { [Tape]::Total } else { 0 }
     $now = if ($null -ne $script:at) { $script:at } elseif ($hasTape -and [Tape]::IsPlaying) { [Tape]::Now } else { $total }
     $load = if ($script:isFailed) { 4 } elseif (Test-Missing) { if ($script:isCut -or $script:wasInUse) { 2 } else { 5 } } elseif (Test-Whole) { 3 } else { [int]((Get-Quiet) -and -not $script:isOver) }
@@ -1147,7 +1172,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   [Console]::Out.Flush()
   $id = [string]$script:from
   $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
-  if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
+  if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + $(if ($line -ne 'find') { ' by ' + [Room]::By }) + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
 }
 if ($hasTape) { [void][Tape]::Still(); if (Get-Quiet) { try { Stop-Unheard } catch { } }; [Tape]::Halt(); try { Set-Loud } catch { } }
 [Environment]::Exit(0)

@@ -18,6 +18,8 @@ export const tapeOf = (app = 'no-such-app') => {
   return tape
 }
 export const scriptOf = (TAPE_SOURCE, app = 'no-such-app') => {
+  // The helpers of one test find each other, and nobody else's. Versions before 0.18 had no such thing.
+  const ROOM_SOURCE = fs.existsSync(`${MOD}/hooks/room.ts`) ? swap(eval(text('room.ts', 'ROOM_SOURCE')), 'read-aloud-control.room', `${app}.${process.pid}.room`) : ''
   let all = eval(text('presser.ts', 'PRESSER_SCRIPT'))
   for (const [from, to] of [['Get-Process claude', 'Get-Process ' + app], ['read-aloud-control.log', app + '.log'], ['read-aloud-control.press', app + '.press']]) all = swap(all, from, to)
   // The shortcut belongs to the real player, whatever a test sends.

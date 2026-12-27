@@ -680,3 +680,17 @@ test('a new reply out of the page is not taken for no reply at all', async ($, o
   const answer = await $.command.run({ command: 'read-aloud', args: 'new' } as never)
   expect(JSON.stringify(answer)).toContain('too far away')
 })
+
+test("a speed chosen in another conversation's player shows in this one, and is not told again", async ($, on) => {
+  const { clock, sent, say } = setUp(on, () => 'paused 10.00 60.00 0')
+  const { ui, shows } = await begin($)
+  await clock.advance(100)
+  say('!speed 1.5')
+  await clock.settle()
+  await shows(/1\.5×/)
+  say('!speed 7')
+  await clock.settle()
+  await shows(/1\.5×/)
+  expect(sent.filter(what => what.startsWith('speed'))).toEqual([])
+  await ui.unmount()
+})

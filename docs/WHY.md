@@ -53,6 +53,8 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | Every mistake gets a test before it is fixed | The same mistakes kept coming back, and each round cost the person much time |
 | Tests on a stand-in app with a tone nobody hears | A test may never disturb the real app, its volume or the person |
 | A look at the real page before a version counts as good | The stand-in has only what somebody met before. 0.17.2 passed all tests and failed on the real page |
+| One helper works for the players of all conversations | There is one app, one voice and one shortcut. A helper for each kept out of the others' way only in part: each had its own recording and its own idea of what was paused (61 to 63) |
+| The recording ends when the conversation whose helper does the work is closed | Claude Code ends a mod's helper with its conversation. Handing the sound over, or a program that lives on alone, is a lot for something rare: the next player takes over in a few seconds |
 | Each version is kept whole | One can always go back |
 | "Installed" is said only once it was seen running | It was said too early once: the version lay in the wrong folder |
 | Windows tells of a change; it is not asked for every moment | A look at the whole page takes time. At rest it looks every 15 s, only as a net |

@@ -58,7 +58,7 @@ const pageOf = ids => {
 export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, name = '' } = {}) => {
   let answered, isActing = false, isLooking = false, isStale = false, isDeaf = false, timer = null, pace = 0, last = ''
   const now = { state: '', at: 0, total: 0, load: '', other: '', words: '' }
-  const helper = start(make(isBroken, late), line => { if (line === '!') check(); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
+  const helper = start(make(isBroken, late), line => { if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line.startsWith('= ')) answered?.(line.slice(2)) })
   if (!isBroken) helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 500)))
   let queue = Promise.resolve()
   const ask = what => queue = queue.then(() => new Promise(done => { answered = done; helper.stdin.write(what + '\n') }))

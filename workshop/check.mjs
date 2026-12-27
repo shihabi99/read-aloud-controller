@@ -8,14 +8,14 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { SHOP, typescript } from './lib/find.mjs'; import { isOld, make } from './lab/make.mjs'; import { isKept, renew } from './stage/keep.mjs'
 
 // The seconds each takes: the longest go first, so none is waited for at the end.
-const QUICK = new Set(['mod/types', 'mod/form', 'mod/tests', 'helper/flow', 'helper/names', 'stage/press', 'lab/day', 'lab/mic', 'lab/kill'])
+const QUICK = new Set(['mod/types', 'mod/form', 'mod/tests', 'helper/flow', 'helper/names', 'stage/press', 'lab/day', 'lab/mic', 'lab/kill', 'lab/share'])
 const TESTS = Object.entries({
   'mod/types': 3, 'mod/form': 2, 'mod/tests': 14,
   'helper/flow': 14, 'helper/new': 6, 'helper/fail': 9, 'helper/names': 4, 'helper/sound': 11,
   'stage/press': 13, 'stage/line': 7, 'stage/size': 13, 'stage/looks': 19,
   'lab/day': 14, 'lab/mic': 15, 'lab/silent': 10, 'lab/two': 13, 'lab/leave': 29, 'lab/call': 18, 'lab/many': 8, 'lab/end': 40, 'lab/race': 40, 'lab/hover': 18,
   'lab/volume': 14, 'lab/kill': 14, 'lab/cut': 25, 'lab/hole': 20, 'lab/broken': 6, 'lab/rest': 17, 'lab/tail': 26, 'lab/late': 18, 'lab/talk': 25, 'lab/spoken': 30, 'lab/calling': 25,
-  'lab/away': 35, 'lab/newer': 45, 'lab/quick': 35, 'lab/clear': 22, 'lab/fast': 18,
+  'lab/away': 35, 'lab/newer': 45, 'lab/quick': 35, 'lab/clear': 22, 'lab/fast': 18, 'lab/share': 20, 'lab/heir': 25,
 }).sort((a, b) => b[1] - a[1]).map(([name]) => name)
 const MOST = 75 // seconds for one test
 

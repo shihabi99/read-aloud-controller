@@ -84,6 +84,7 @@ const listen = async ($: EngineInterface, token: Child) => {
       out = lines.pop() ?? ''
       for (const line of lines) {
         if (line.startsWith('!key')) void press($)
+        else if (line.startsWith('!speed ')) void takeSpeed($, Number(line.slice(7)))
         else if (line.startsWith('!')) void check($)
         else if (line.startsWith('= ')) answered?.(line.slice(2).trim())
       }
@@ -421,6 +422,13 @@ const changeSpeed = async ($: EngineInterface): Promise<string> => {
   return latest.status === 'reading' && speed > 1
     ? `${speed}× starts once some of the reply is loaded ahead: pause a little, or go back.`
     : ''
+}
+
+/** Another conversation's player changed it: there is one sound for all. */
+const takeSpeed = async ($: EngineInterface, by: number) => {
+  if (!SPEEDS.includes(by) || by === speed) return
+  speed = by
+  await showAgain($, { speed })
 }
 
 /** Does what was pressed on the player; the words to show for it. */

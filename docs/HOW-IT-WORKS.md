@@ -10,6 +10,7 @@ with any update: Claude desktop 20.3155 with Claude Code 2.1.358, December 2026.
     register.tsx  (hooks module: state, queue of presses)
        |  one line in, one line back
     presser.ts  (one PowerShell 5.1 process with C# 5 in it)
+       |-- room.ts: with several conversations open, one helper works for all
        |-- finds and presses the app's buttons (UI Automation, as a screen reader does)
        |-- hears at once when a button changes its name (class Ear)
        |-- watches the pointer near the microphone button (class Mic)
@@ -84,10 +85,24 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
 
 ## Several conversations at once
 
-Each has its own player and helper (about 120 MB each). They keep out of each other's
-way: only one turns the app down or up, only one presses at the microphone (`lab/two`,
-tested with two). The shortcut belongs to the first; when that one ends, another takes
-it within half a second.
+Each has its own player and its own helper process, but only one of these, the host, does
+the work: it looks at the page, presses, records, plays and has the shortcut. The others
+hand on what their player says and what the host answers (`room.ts`, over a named pipe
+that only this person's programs can open). So every player shows the same, whichever
+conversation is in view.
+
+- The host is who holds a named Windows event. When it is closed or killed, another
+  helper takes over in a few seconds, and turns the app up. What was recorded is gone then.
+- A host that is busy with one thing for 12 seconds ends itself, before the players
+  give up on it (20 s).
+- Presses go before looks. After a press the other players are told to look. What one
+  player was told less than 0.9 s ago holds for the others too, if nothing happened since.
+- The shortcut's word goes to the player last used, for its messages; the speed is one
+  for all (`!speed`).
+- `/clear` leaves alone what was started from another conversation's player. The end of a
+  turn lights "New reply" only for a reply that was not last in the page before it.
+- Helpers from before 0.18 know nothing of this. Until each open conversation has loaded
+  the new version, they disturb each other as before.
 
 ## How "New reply" is decided
 
@@ -97,7 +112,8 @@ cannot be reached any more while the newest of all is known.
 
 ## The log
 
-`%TEMP%\read-aloud-control.log`: time, request, the answer, and then: `load` as above,
+`%TEMP%\read-aloud-control.log`: time, request (with `by` the number of the player that
+pressed), the answer, and then: `load` as above,
 `cut` the microphone ended the reading, `mic` held for the microphone or a call, `over`
 nothing is being read, `quiet` the app is turned down, `failed`, `tries`, `partial` the
 beginning or a piece is missing, `of` the reply on the recording, `key` the shortcut is
