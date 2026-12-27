@@ -1,10 +1,10 @@
 // The shortcut, for real: pressed in a browser window of its own, with F24 in
-// place of Space. It must reach the helper once, type nothing, and not turn the
+// place of Space (F22 and F23 are held for the arrows, and not pressed). It must reach the helper once, type nothing, and not turn the
 // text around. Takes the keyboard for some seconds: only where nobody is there.
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process'
 const MOD=process.env.MOD,TAPE_SOURCE='',room=fs.mkdtempSync(path.join(os.tmpdir(),'read-aloud-keys-'));const wait=ms=>new Promise(r=>setTimeout(r,ms))
-const s=eval(fs.readFileSync(MOD+'/hooks/presser.ts','utf8').match(/PRESSER_SCRIPT = (`[\s\S]*`)/)[1]),from=s.indexOf('public static class Keys {'),own=s.slice(from,s.indexOf('public static class Ear {')).replaceAll('~','"').replace('0x4006, 0x20','0x4006, 0x87')
-if(!own.includes('0x87')||!own.includes('keybd_event(0xE8, 0, 0'))throw Error('the shortcut is made another way now')
+const s=eval(fs.readFileSync(MOD+'/hooks/presser.ts','utf8').match(/PRESSER_SCRIPT = (`[\s\S]*`)/)[1]),from=s.indexOf('public static class Keys {'),own=s.slice(from,s.indexOf('public static class Ear {')).replaceAll('~','"').replace('Key = { 0x20, 0x25, 0x27 }','Key = { 0x87, 0x85, 0x86 }')
+if(!own.includes('0x87, 0x85, 0x86')||!own.includes('keybd_event(0xE8, 0, 0'))throw Error('the shortcut is made another way now')
 const bare=own.replace('class Keys','class Bare').replace(/keybd_event\(0xE8, 0, 0, UIntPtr\.Zero\);.*\n/,'\n')
 fs.writeFileSync(room+'/keys.ps1','\ufeff'+`Add-Type -TypeDefinition @'
 using System; using System.Threading; using System.Runtime.InteropServices;

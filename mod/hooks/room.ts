@@ -30,6 +30,7 @@ public static class Room {
   public static bool IsHere(int no) { lock (gate) return guests.Exists(delegate(Guest one) { return one.No == no; }); }
   public static bool WantsKeys { get { lock (gate) return guests.Exists(delegate(Guest one) { return one.WantsKeys; }); } }
   static bool Is(string line, string start) { return line.StartsWith(start, StringComparison.Ordinal); }
+  static bool IsShortcut(string line) { return line == ~!key~ || line == ~!back~ || line == ~!forward~; }
   static bool IsPress(string line) { return Is(line, ~seek ~) || Is(line, ~move ~) || Array.IndexOf(new string[] { ~pause~, ~resume~, ~start~, ~again~, ~press~, ~new~, ~newest~, ~retry~ }, line) >= 0; }
   static void Run(ThreadStart what) { var one = new Thread(what); one.IsBackground = true; one.Start(); }
 
@@ -109,7 +110,7 @@ public static class Room {
   static void Leave(Guest guest) {
     lock (gate) {
       if (guest.IsGone) return; guest.IsGone = true; guests.Remove(guest);
-      // Somebody else may want the shortcut still, or nobody any more.
+      // Somebody else may want the shortcuts still, or nobody any more.
       words.Add(new Word { Text = ~keys~ }); Monitor.PulseAll(gate);
     }
     lock (guest.Out) Monitor.PulseAll(guest.Out);
@@ -143,7 +144,7 @@ public static class Room {
       return now.Text;
     }
   }
-  // All that the helper says goes through here: an answer to who asked, the shortcut
+  // All that the helper says goes through here: an answer to who asked, a shortcut
   // to the player last used, any other sign to all.
   class Voice : TextWriter {
     public override Encoding Encoding { get { return Encoding.UTF8; } }
@@ -151,7 +152,7 @@ public static class Room {
     public override void WriteLine(string line) {
       lock (gate) {
         if (Is(line, ~= ~)) { if (now != null && now.By != null) { if (now.By == own) asked = null; Say(now.By, line); } return; }
-        if (line != ~!key~) { signs++; foreach (var one in guests) Say(one, line); return; }
+        if (!IsShortcut(line)) { signs++; foreach (var one in guests) Say(one, line); return; }
         Guest best = null; foreach (var one in guests) if (one.WantsKeys && (best == null || one.PressedAt > best.PressedAt)) best = one;
         if (best != null) Say(best, line);
       }

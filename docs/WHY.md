@@ -18,6 +18,7 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | A finished reply is played from the recording | It was loaded once, there is no reason to load it again |
 | New reply is a button of its own, and never starts by itself | Before, the main button changed its meaning: people pressed it and heard something else |
 | **Ctrl+Shift+Space**, in every program | Asked for: one simple combination, not used in Claude. Space or the arrows alone would write into the message. While the player is hidden, the combination is free again |
+| **Ctrl+Shift+Alt+Left and Right** go back and forward 10 s, in every program | With fewer keys the arrows are taken: Alt goes back and forward in the app itself, Ctrl+Alt to the next pane, Ctrl+Shift marks words in every text. In VS Code this one marks a column of text, and does not while the player is shown |
 | Nothing is written to disk except on Save, and no words into the log | It is somebody's conversation |
 
 ## Decisions about how it looks

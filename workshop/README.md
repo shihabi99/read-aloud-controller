@@ -59,5 +59,6 @@ place that can show it:
 
 A new test file also needs its line in the list at the top of `check.mjs`.
 
-`keys.mjs` tries the shortcut with the real keyboard. It takes the keyboard for a
+`helper/keys.mjs` tries the shortcuts on a stand-in for Windows; `keys.mjs` tries
+Ctrl+Shift+Space with the real keyboard. It takes the keyboard for a
 moment, so the check never runs it: only by hand, when nobody types.

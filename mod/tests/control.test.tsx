@@ -172,6 +172,36 @@ test('Ctrl+Shift+Space does what the round button does, once for each press', as
   await ui.unmount()
 })
 
+test('the shortcuts for back and forward jump 10 seconds, once for each press', async ($, on) => {
+  let at = 30
+  const { clock, sent, toasts, say } = setUp(on, what => {
+    if (what.startsWith('move ')) at += Number(what.slice(5))
+    return `paused ${at}.00 60.00 3`
+  })
+  const { ui, shows } = await begin($)
+  await clock.advance(100)
+  say('!back')
+  await clock.settle()
+  await shows(/^0:20$/)
+  say('!forward')
+  say('!forward')
+  await clock.settle()
+  await shows(/^0:40$/)
+  expect(sent.filter(one => !one.startsWith('picture'))).toEqual(['find', 'move -10', 'move 10', 'move 10'])
+  expect(toasts).toEqual([])
+  await ui.unmount()
+})
+
+test('the shortcut for back says so when there is nothing to go back to', async ($, on) => {
+  const { clock, toasts, say } = setUp(on, () => 'idle 0.00 0.00 0')
+  const { ui } = await begin($)
+  await clock.advance(100)
+  say('!back')
+  await clock.settle()
+  expect(toasts).toEqual(['There is nothing to go back to yet.'])
+  await ui.unmount()
+})
+
 test('the shortcut says why nothing goes on while the microphone holds it up', async ($, on) => {
   const { clock, toasts, say } = setUp(on, () => 'paused 12.00 12.00 2')
   const { ui } = await begin($)

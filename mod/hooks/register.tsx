@@ -84,6 +84,8 @@ const listen = async ($: EngineInterface, token: Child) => {
       out = lines.pop() ?? ''
       for (const line of lines) {
         if (line.startsWith('!key')) void press($)
+        else if (line.startsWith('!back')) void jump($, -STEP)
+        else if (line.startsWith('!forward')) void jump($, STEP)
         else if (line.startsWith('!speed ')) void takeSpeed($, Number(line.slice(7)))
         else if (line.startsWith('!')) void check($)
         else if (line.startsWith('= ')) answered?.(line.slice(2).trim())
@@ -390,6 +392,12 @@ const step = async ($: EngineInterface, by: number): Promise<string> => {
   return by > 0 && wasLive && latest.status === 'reading' ? 'You are at the newest part already.' : ''
 }
 
+/** Ctrl+Shift+Alt with an arrow, in whatever program: like the 10 s buttons. */
+const jump = async ($: EngineInterface, by: number) => {
+  const words = await step($, by).catch(() => '')
+  if (words) $.ui.toast(words)
+}
+
 /** Of several clicks along the bar only the last one waiting counts. */
 const seek = ($: EngineInterface, to: number, by: string): Promise<string> => {
   const mine = ++lastSeek
@@ -452,7 +460,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'read-aloud',
-      description: "Start, pause or resume the app's Read aloud (Ctrl+Shift+Space does it in any program), or hide its player",
+      description: "Start, pause or resume the app's Read aloud (Ctrl+Shift+Space in any program), go back or forward 10 s (Ctrl+Shift+Alt+Left or Right), or hide its player",
       argumentHint: 'new | back | forward | hide | show',
       immediate: true,
     })

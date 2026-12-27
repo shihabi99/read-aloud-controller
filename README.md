@@ -10,6 +10,7 @@ controls the app's own "Read aloud", in Claude's own voice.
 - Save a reply as a sound file (it goes into Downloads)
 - Three sizes
 - **Ctrl + Shift + Space** plays and pauses from any program
+- **Ctrl + Shift + Alt + ←** and **→** go back and forward 10 seconds, also from any program
 
 ## What it needs
 

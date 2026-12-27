@@ -18,7 +18,7 @@ import { TAPE_SOURCE } from './tape'
 //   speed <times>  how fast the tape plays; no answer, like the next two
 //   turn           Claude has finished a turn: the page may end in a new reply
 //   forget         another conversation is open: nothing is held any more
-//   keys on|off    whether this player wants Ctrl+Shift+Space, in every program
+//   keys on|off    whether this player wants the shortcuts, in every program
 // A pause or a jump back leaves the app reading, too quiet to hear, so the rest
 // of the reply goes on loading; the sound then comes from the tape.
 // The app drops its reading when the microphone is started, unless the reading
@@ -35,7 +35,8 @@ import { TAPE_SOURCE } from './tape'
 // reply waits, "other" that another one is in view. The app's sound is kept in memory
 // only while it reads. A line "!" comes unasked, the moment the label
 // of a read-aloud button changes or a replay runs out, and "!key" as Ctrl+Shift+Space
-// is pressed; "!speed <times>" says that another player changed the speed. It exits
+// is pressed, "!back" and "!forward" as Ctrl+Shift+Alt with the left or right arrow
+// is; "!speed <times>" says that another player changed the speed. It exits
 // when its input closes. With several conversations open one helper does the work
 // for all of their players: see room.ts.
 // The script comes in as the first line, its line ends as '@@': it is longer
@@ -108,8 +109,11 @@ public static class Mic {
     }
   }
 }
-// Ctrl+Shift+Space in every program: Windows hands it to us alone, so nothing is
-// typed. Where another program has it, it is asked for again and again.
+// Ctrl+Shift+Space, and Ctrl+Shift+Alt with the left and right arrow, in every
+// program: Windows hands them to us alone, so nothing is typed. The arrows with fewer
+// keys are not free: Alt goes back and forward in the app itself, Ctrl+Alt to the
+// next pane, Ctrl+Shift marks words. One that another program has is asked for again
+// and again; the others work all the same.
 public static class Keys {
   public struct Note { public IntPtr Of; public uint What; public IntPtr A, B; public uint At; public int X, Y; }
   [DllImport(~user32.dll~)] static extern bool RegisterHotKey(IntPtr of, int id, uint with, uint key);
@@ -117,23 +121,31 @@ public static class Keys {
   [DllImport(~user32.dll~)] static extern bool PeekMessage(out Note note, IntPtr of, uint from, uint to, uint how);
   [DllImport(~user32.dll~)] static extern uint MsgWaitForMultipleObjects(uint count, IntPtr on, bool all, uint ms, uint what);
   [DllImport(~user32.dll~)] static extern void keybd_event(byte key, byte scan, uint how, UIntPtr with);
-  static volatile bool isWanted; static Thread ear; public static volatile bool IsOurs;
+  static volatile bool isWanted; static Thread ear;
+  // Alt 1, Control 2, Shift 4; 0x4000: held down it counts once.
+  static readonly uint[] With = { 0x4006, 0x4007, 0x4007 }, Key = { 0x20, 0x25, 0x27 };
+  static readonly string[] Words = { ~!key~, ~!back~, ~!forward~ };
+  static readonly bool[] isOurs = new bool[3];
+  // For the log: whether play and pause has its keys.
+  public static bool IsOurs { get { return isOurs[0]; } }
   public static void Set(bool on) {
     isWanted = on; if (ear != null || !on) return;
     ear = new Thread(Listen); ear.IsBackground = true; ear.Start();
   }
   static void Listen() {
     for (;;) {
-      // Control 2, Shift 4; 0x4000: held down it counts once.
-      if (isWanted && !IsOurs) IsOurs = RegisterHotKey(IntPtr.Zero, 1, 0x4006, 0x20);
-      else if (!isWanted && IsOurs) { UnregisterHotKey(IntPtr.Zero, 1); IsOurs = false; }
+      for (int i = 0; i < Key.Length; i++) {
+        if (isWanted && !isOurs[i]) isOurs[i] = RegisterHotKey(IntPtr.Zero, i + 1, With[i], Key[i]);
+        else if (!isWanted && isOurs[i]) { UnregisterHotKey(IntPtr.Zero, i + 1); isOurs[i] = false; }
+      }
       Note note;
       while (PeekMessage(out note, IntPtr.Zero, 0, 0, 1)) if (note.What == 0x312 && isWanted) {
         // To the program in front only Control and Shift were pressed, and with an
-        // Arabic keyboard that turns its text around. A key without a meaning
-        // stands in for the Space it does not get.
+        // Arabic keyboard that turns its text around; Alt and Shift change the
+        // language. A key without a meaning stands in for the one it does not get.
         keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero);
-        Console.Out.WriteLine(~!key~); Console.Out.Flush();
+        int no = note.A.ToInt32() - 1; if (no < 0 || no >= Words.Length) continue;
+        Console.Out.WriteLine(Words[no]); Console.Out.Flush();
       }
       MsgWaitForMultipleObjects(0, IntPtr.Zero, false, 500, 0x4FF);
     }

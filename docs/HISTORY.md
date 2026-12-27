@@ -29,6 +29,7 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.18.0** With several conversations open the players worked against each other: the
   shortcut stopped the loading, a player showed the wrong thing, and recordings had
   silent holes (61 to 64). Now one helper works for all of them.
+- **0.19.0** Shortcuts for back and forward, Ctrl+Shift+Alt+Left and Right (66).
 
 ## Where one could go on
 
