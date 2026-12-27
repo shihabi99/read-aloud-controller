@@ -43,10 +43,13 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   that a button changed: a click on the app's own speaker button is noticed by itself (65),
   and what is told late of the reply before does not count for the new one (75). The log says
   when the first sound came.
+- **0.24.0** Reload works also while a reply still comes in: it starts over from zero.
+  Where the app loses its connection for some seconds, nothing of a reply is lost any more (76).
 
 ## Where one could go on
 
 The first second of a reply was clipped once, and why is not known; it was not seen again
-with 0.23.1 (73). Ideas that were never asked
+with 0.23.1 (73). On a very busy computer a piece can be missing where a reply was
+paused with the app's own button (77). Ideas that were never asked
 for, so ask first: other languages than English, more than one window, a picture of what
 is being read in the conversation.

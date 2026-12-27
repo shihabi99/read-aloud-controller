@@ -11,7 +11,8 @@ import { TAPE_SOURCE } from './tape'
 //   new            read the reply in view from its start, whatever was held
 //   newest         read the reply that came since, else another one in view
 //   retry          load on after a failure; what is loaded goes on playing
-//   reload         load the whole reply again; the old sound stays, to be heard, until
+//   reload         one that still comes in: start it over from its first word, heard.
+//                  Else load the whole reply again; the old sound stays, to be heard, until
 //                  the new one is all there
 //   seek <second>  go to that second of what was heard
 //   move <seconds> back or forward from where the sound is
@@ -189,23 +190,27 @@ public static class Ear {
   // Our own presses, and when. Windows may tell of a start later than a look
   // finds it: the look counts then, and what is told of it afterwards does not.
   static readonly System.Collections.Generic.Dictionary<string, DateTime> pushed = new System.Collections.Generic.Dictionary<string, DateTime>();
-  static string last = ~~, found = ~~;
+  static string last = ~~, found = ~~, own = ~~; static DateTime ownAt;
   // From then on it is that one whose end counts: what is told late of the reply
   // before would else keep the first words of this one off the tape.
-  public static void Push(string id, object one) { lock (idle) { pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
+  public static void Push(string id, object one) { lock (idle) { own = id; ownAt = pushed[id] = DateTime.UtcNow; Read = one as AutomationElement; EndedAt = DateTime.MinValue; } }
   // Whether the button says so still, or something newer: then what is told is past.
-  static bool IsPast(object one, bool isStart) { try { string now = (one as AutomationElement).Current.Name; return isStart ? now.StartsWith(~Read aloud~) : now == ~Pause~; } catch { return false; } }
+  static bool IsPast(object one, bool isStart) { try { string now = (one as AutomationElement).Current.Name; return isStart ? now.StartsWith(~Read aloud~) : now == ~Pause~ || now == ~Stop~; } catch { return false; } }
   static readonly System.Collections.Generic.HashSet<string> idle = new System.Collections.Generic.HashSet<string>();
+  // Every speaker button seen so far. While the app dials again after a lost connection
+  // the one of the reply being read says Stop; so does the button that stops Claude.
+  static readonly System.Collections.Generic.HashSet<string> known = new System.Collections.Generic.HashSet<string>();
+  public static bool IsKnown(string id) { lock (idle) return id != ~~ && known.Contains(id); }
   static void Begun(string id, AutomationElement one) {
     lock (idle) {
       DateTime at; bool isOurs = pushed.TryGetValue(id, out at) && (DateTime.UtcNow - at).TotalSeconds < 10; pushed.Remove(id);
       if (idle.Remove(id) && !isOurs) NewAt = DateTime.UtcNow;
-      last = id; Read = one; EndedAt = DateTime.MinValue;
+      known.Add(id); last = id; Read = one; EndedAt = DateTime.MinValue;
     }
   }
   // A look found this one being read.
   public static void Found(AutomationElement one) { string id = Id(one); if (id == last) { Read = one; return; } Begun(id, one); found = id; Mic.Wake(); }
-  public static void SetIdle(string[] ids) { lock (idle) { idle.Clear(); foreach (string id in ids) idle.Add(id); } }
+  public static void SetIdle(string[] ids) { lock (idle) { idle.Clear(); foreach (string id in ids) { idle.Add(id); known.Add(id); } } }
   static string Id(object one) { try { return string.Join(~.~, Array.ConvertAll((one as AutomationElement).GetRuntimeId(), Convert.ToString)); } catch { return ~~; } }
   // Windows calls On whenever something in the window is renamed.
   public static void Listen(IntPtr window) {
@@ -218,8 +223,9 @@ public static class Ear {
   public static bool IsMic(string name) { return System.Text.RegularExpressions.Regex.IsMatch(name, ~^((Start|Stop|Finish|Cancel|Still uploading)(ing)? dictati(on|ng).?|Connecting.|Turn (on|off) microphone)$~); }
   static void On(object sender, AutomationPropertyChangedEventArgs e) {
     string name = e.NewValue as string; if (name == null) return;
+    if (name == ~Stop~ && IsKnown(Id(sender))) name = ~Pause~;
     if (name == ~Pause~) { string id = Id(sender); if (id == found) { found = ~~; return; } if (IsPast(sender, true)) { lock (idle) pushed.Remove(id); return; } Begun(id, sender as AutomationElement); StartedAt = DateTime.UtcNow; Mic.Wake(); }
-    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
+    else if (name == ~Resume~ || name == ~Read aloud~ || name.StartsWith(~Read aloud: ~)) { string id = Id(sender); if (name != ~Resume~ && id == own && (DateTime.UtcNow - ownAt).TotalSeconds < 10 && IsPast(sender, false)) return; if (id == found) found = ~~; if (id == last) last = ~~; lock (idle) { if (name == ~Resume~) idle.Remove(id); else idle.Add(id); } if (IsRead(sender) && !IsPast(sender, false)) { if (name != ~Resume~) EndedAt = DateTime.UtcNow; Mic.Silence(120); } }
     else if (IsMic(name)) BusyAt = DateTime.UtcNow;
     else if (name != ~Dictate~) return;
     Console.Out.WriteLine(~!~); Console.Out.Flush();
@@ -264,7 +270,7 @@ function Test-Started { return $hasEar -and [Ear]::NewAt -gt $script:startAt -an
 # them. IsBusy: the microphone is on. IsBlocked: a voice call is, and the app
 # reads nothing.
 function Get-Scene {
-  $scene = @{ Pause = $null; Resume = $null; Target = $null; Want = $null; CanLoad = $false; IsBusy = $false; IsBlocked = $false; IsCall = $false; Rows = @(); Others = @(); Last = $null }
+  $scene = @{ Pause = $null; Resume = $null; Target = $null; Want = $null; CanLoad = $false; IsBusy = $false; IsBlocked = $false; IsCall = $false; IsDialing = $false; Rows = @(); Others = @(); Last = $null }
   $window = Get-AppWindow
   if (-not $window) { return $scene }
   if ($hasEar) { try { [Ear]::Listen($window) } catch { } }
@@ -286,15 +292,18 @@ function Get-Scene {
   $seen = $null; $next = $null; $last = $null; $wantSeen = $null; $wantNext = $null
   # Under a reply the button sits just after Copy; other Pause buttons do not.
   for ($i = 0; $i -lt $names.Count; $i++) {
-    if ('Read aloud', 'Pause', 'Resume' -cnotcontains $names[$i]) { continue }
+    if ('Read aloud', 'Pause', 'Resume', 'Stop' -cnotcontains $names[$i]) { continue }
     $before = $names[([Math]::Max(0, $i - 3))..([Math]::Max(0, $i - 1))]
     if (-not ($before -ccontains 'Copy' -or $before -ccontains 'Copied')) { continue }
     $one = $all[$i]
+    # It is being read, and the app dials again.
+    $isDialing = $names[$i] -ceq 'Stop'
+    if ($isDialing -and -not ($hasEar -and [Ear]::IsKnown((Get-Id $one)))) { continue }
     $scene.Rows += $one
     $scene.Last = $one
     $isNext = $one.Cached.BoundingRectangle.Top -ge $top
     if (-not $one.Cached.IsOffscreen) { $wantSeen = $one } elseif (-not $wantNext -and $isNext) { $wantNext = $one }
-    if ($names[$i] -ceq 'Pause') { $scene.Pause = $one; continue }
+    if ($isDialing -or $names[$i] -ceq 'Pause') { $scene.Pause = $one; $scene.IsDialing = $isDialing; continue }
     if ($names[$i] -ceq 'Resume') { $scene.Resume = $one; continue }
     $scene.Others += $one
     if (-not $one.Cached.IsOffscreen) { $seen = $one } elseif (-not $next -and $isNext) { $next = $one }
@@ -303,7 +312,7 @@ function Get-Scene {
   if ($hasEar -and $scene.Pause) { [Ear]::Found($scene.Pause) }
   if ($hasEar) { [Ear]::SetIdle([string[]]@(foreach ($one in $scene.Others) { Get-Id $one })) }
   if ($hasEar -and $hasTape) {
-    if ($scene.Pause -and $mic -ge 0) { [Mic]::Arm($scene.Pause, $all[$mic].Cached.BoundingRectangle, $root.Cached.BoundingRectangle, $window, (Get-Quiet)) } else { [Mic]::Rest() }
+    if ($scene.Pause -and -not $scene.IsDialing -and $mic -ge 0) { [Mic]::Arm($scene.Pause, $all[$mic].Cached.BoundingRectangle, $root.Cached.BoundingRectangle, $window, (Get-Quiet)) } else { [Mic]::Rest() }
   }
   $scene.Target = if ($seen) { $seen } elseif ($next) { $next } else { $last }
   $scene.Want = if ($wantSeen) { $wantSeen } elseif ($wantNext) { $wantNext } else { $scene.Last }
@@ -765,7 +774,7 @@ function Start-Replay([double]$from) {
 }
 # Reads the target aloud. What was held is let go only once the app has taken
 # the press.
-function Start-New($scene) {
+function Start-New($scene, [int]$hush = 0) {
   if (-not $scene.Target) { return 'none' }
   $key = Get-Key $scene.Target
   $wasOn = $hasTape -and [Tape]::IsOn
@@ -781,6 +790,7 @@ function Start-New($scene) {
   $script:isIgnored = $false
   $script:from = $key
   Reset-Cut
+  if ($hush) { Start-Sleep -Milliseconds $hush }
   Set-Loud
   return 'reading'
 }
@@ -1102,14 +1112,48 @@ function Get-Retried([bool]$isReplaying) {
   $script:isWaiting = -not $script:isFailed -and $script:at -ge [Tape]::Total - 0.3
   return 'paused'
 }
-# Loads a reply again that was read to its end, or as far as the app went. Not one
-# the app is reading still: that has no button to begin it anew. While the microphone
+# Starts a reply over that the app has not read to its end. The app's button for it can
+# only pause and go on; it lets go of it where another reply is started. So that is done
+# for a moment, with the app turned down, and then this one is read from its first word.
+# Not without another reply in the page, nor in a call, where nothing is turned down.
+function Get-Over($scene, [bool]$isReplaying) {
+  $own = if ($scene.Pause) { $scene.Pause } else { $scene.Resume }
+  if ((Test-Missing) -or -not $scene.CanLoad -or (Get-Read $own) -cne $script:from) { return Get-Found $isReplaying }
+  $but = $null
+  foreach ($one in $scene.Others) { $key = Get-Name $one; if ($key -cmatch $script:named -and $key -cnotlike 'spoken:*' -and $key -cne $script:from) { $but = $one } }
+  if (-not $but -or -not (Set-Quiet)) { return Get-Found $isReplaying }
+  Push-Start $but
+  $until = [DateTime]::UtcNow.AddSeconds(2.5)
+  do {
+    Start-Sleep -Milliseconds 30
+    $scene = Read-Scene
+    $own = Find-Own $scene
+  } while (-not $own -and [DateTime]::UtcNow -lt $until)
+  # What the other one may have begun to say is over before the app is turned up.
+  if ($own) { $scene.Target = $own; return Start-New $scene 150 }
+  # The app did not take the press: it reads on, or stays paused.
+  $now = if ($scene.Pause) { $scene.Pause } else { $scene.Resume }
+  if ($now -and (Get-Name $now) -ceq $script:from) { return Get-Found $isReplaying }
+  # Another page, with neither of them: the other one is waited out unheard, as after /clear.
+  if (-not $scene.Pause) { $key = Get-Key $but; Clear-All; $script:ignored = $key; return 'none' }
+  # Its row has left the page meanwhile: what was loaded stays.
+  Push-Button $scene.Pause
+  Start-Sleep -Milliseconds 100
+  if (-not $isReplaying -and $null -eq $script:at) { $script:at = [Tape]::Total }
+  $script:isPartial = $true
+  Set-Over $false
+  if ($isReplaying) { return 'replaying' }
+  return 'paused'
+}
+# Loads a reply again that was read to its end, or as far as the app went; one the
+# app is reading still is started over. While the microphone
 # or a call is on it waits for that, like one that was cut off.
 function Get-Reloaded([bool]$isReplaying) {
   if ($script:isFailed) { return Get-Retried $isReplaying }
   $scene = Find-Scene
   if (Test-Begun) { return Get-Found $isReplaying }
-  if (-not $hasTape -or [Tape]::Total -lt 0.5 -or -not $script:isOver -or $scene.Pause -or $scene.Resume) { return Get-Found $isReplaying }
+  if (-not $hasTape -or [Tape]::Total -lt 0.5 -or ($script:isOver -and ($scene.Pause -or $scene.Resume))) { return Get-Found $isReplaying }
+  if (-not $script:isOver) { if ($scene.Pause -or $scene.Resume) { return Get-Over $scene $isReplaying }; return Get-Found $isReplaying }
   if (-not (Find-Own $scene)) { return 'none' }
   $script:wasWhole = $script:isWhole
   $script:wasPartial = $script:isPartial

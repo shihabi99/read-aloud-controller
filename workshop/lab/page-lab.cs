@@ -9,6 +9,7 @@
 //   latency <ms>     from the click to the first sound
 //   redial <ms>      from the next click on, the app loses its connection as it loads: the
 //                    button says Stop for so long, and the sound comes after that (0: no more)
+//   drop <ms>        the same in the middle of a reading: silent, and Stop, for so long
 //   say              prints the names of the buttons, and how much voice there was
 //                    since the last start
 //   tail <msg>       a newer reply is written: its buttons stand below all rows,
@@ -108,6 +109,7 @@ public static class PageLab {
     if (p[0] == "silent") { int at = page.Children.IndexOf(below); page.Children.Insert(at, Of("relative rounded-lg", null, Of("group/message-row relative flex", null, Words()))); page.Children.Insert(at + 1, Of("relative rounded-lg", null, Of("group/message-row relative flex", Name(p[1] + ":grp:th1"), Words()))); }
     if (p[0] == "more") { Forget(tail); page.Children.Remove(below); tail = null; Tail(p[1]); }
     if (p[0] == "redial") redial = int.Parse(p[1]);
+    if (p[0] == "drop") foreach (var one in speakers) if ((string)one.Value.Content == "Pause") { var b = one.Value; int ms = int.Parse(p[1]); b.Content = "Stop"; Interlocked.Exchange(ref soundAt, DateTime.UtcNow.AddMilliseconds(ms).Ticks); Later(ms, delegate { if ((string)b.Content == "Stop") b.Content = "Pause"; }); break; }
     if (p[0] == "latency") latency = int.Parse(p[1]);
     if (p[0] == "page") { var old = away; foreach (var one in speakers) old[one.Key] = (string)one.Value.Content; page.Children.Clear(); speakers.Clear(); tail = null; below = null; foreach (string id in p) if (id.StartsWith("msg_")) { page.Children.Add(Row(id)); if (old.ContainsKey(id)) speakers[speakers.Count - 1].Value.Content = old[id]; } }
     if (p[0] == "say") { string o = "names"; foreach (var one in speakers) o += " " + one.Key + "=" + one.Value.Content; Tell(o + " played=" + Interlocked.Read(ref played) * 1000 / 48000 + " mic=" + mic.Content + (isTone ? " tone" : " still")); }

@@ -127,7 +127,7 @@ export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = fal
     /** Tenths of a second on the tape that are not as loud as most, without its first and last. */
     uneven: async () => { const all = (await lab('[Tape]::Even()')).split(' ').filter(Boolean).map(Number).slice(1, -1), most = all.toSorted((a, b) => a - b)[all.length >> 1]; return all.filter(x => Math.abs(x - most) > most / 6) },
     /** All of its voice is on the tape, and nothing else. */
-    whole: async what => { const lack = await me.missing(); is(what, Math.abs(lack) < 0.35, `${lack.toFixed(2)} s missing, ${now.words}`) },
+    whole: async what => { const lack = await me.missing(); is(what, Math.abs(lack) < 0.35, `${lack.toFixed(2)} s missing, ${now.words}` + (Math.abs(lack) < 0.35 ? '' : ', begun and first sound: ' + await lab('[string][Tape]::Starts + " " + [Tape]::First') + ', a second later ' + (await wait(1000), await me.missing()).toFixed(2))) },
     /** A click with the mouse on the app's own speaker button of that reply. */
     click: async id => { await lab('[Mouse]::IsOnSpeaker = $true; [Mouse]::IsDown = $true'); await wait(70); page.tell('click ' + id); await lab('[Mouse]::IsDown = $false') },
     mouse: (over, down) => lab(`[Mouse]::IsOverIt = $${over}; [Mouse]::IsDown = $${down}`),

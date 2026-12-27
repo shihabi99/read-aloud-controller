@@ -383,11 +383,11 @@ test('Reload says why it does nothing', async ($, on) => {
   await press('reload')
   await clock.settle()
   expect(toasts).toEqual(['There is nothing to load again yet.'])
-  answer = 'reading 9.00 9.00 0'
+  answer = 'paused 9.00 9.00 2'
   await clock.advance(15000)
   await press('reload')
   await clock.settle()
-  expect(toasts[1]).toBe('It is still loading. You can reload it once all of it is loaded.')
+  expect(toasts[1]).toBe('The microphone holds it up. You can reload it once the microphone is off.')
   expect(sent.includes('reload')).toBe(false)
   answer = 'done 9.00 9.00 3'
   await clock.advance(1000)
@@ -395,6 +395,34 @@ test('Reload says why it does nothing', async ($, on) => {
   await clock.settle()
   expect(sent.includes('reload')).toBe(true)
   expect(toasts[2]).toBe('This reply is not in the page right now. Scroll to it, then press Reload again.')
+  await ui.unmount()
+})
+
+test('Reload while a reply still comes in starts it over from zero', async ($, on) => {
+  let isOver = false, canDo = true
+  const { clock, sent, toasts } = setUp(on, what => {
+    if (what === 'reload') isOver = canDo
+    return isOver ? 'reading 0.00 0.00 0' : 'reading 9.00 9.00 0'
+  })
+  const { ui, press, shows } = await begin($)
+  await clock.advance(100)
+  await press('reload')
+  await clock.settle()
+  expect(sent.filter(one => one === 'reload').length).toBe(1)
+  expect(toasts).toEqual([])
+  await shows(/^0:00$/)
+  // Pressed again before its first word: once is enough.
+  await press('reload')
+  await clock.settle()
+  expect(sent.filter(one => one === 'reload').length).toBe(1)
+  expect(toasts).toEqual(['It is starting right now.'])
+  // Where the helper could not do it, the person is told.
+  isOver = false
+  canDo = false
+  await clock.advance(1000)
+  await press('reload')
+  await clock.settle()
+  expect(toasts[1]).toMatch(/^It cannot start over right now\./)
   await ui.unmount()
 })
 

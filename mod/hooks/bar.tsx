@@ -130,8 +130,8 @@ const nowOf = (live: Live, { player, isWriting }: BarProps) => {
     at: Math.max(0, Math.min(total, at)), total, has, isWhole, isPlaying, isStarting, isLive,
     isOff: !has && !isPlaying && isWriting,
     isReloading: isReloading || player.load === 'again',
-    // Not while the app still reads it for the first time: it cannot begin anew then.
-    canReload: has && !isReloading && !isLive && (isWhole || player.load === 'failed' || player.load === 'none'),
+    // Not while the microphone holds it up, nor while it is loaded again already.
+    canReload: has && !isStarting && !isReloading && player.load !== 'waits' && player.load !== 'again',
     dots: isWhole ? ('none' as const) : isStarting || isReloading ? ('moving' as const) : dotsOf(player.load, isLive),
   }
 }
@@ -323,9 +323,15 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     },
     reload: () => {
       const now = nowOf(live, props)
+      if (now.isStarting || (now.isLive && !now.has)) return say('It is starting right now.')
       if (!now.has) return say('There is nothing to load again yet.')
       if (now.isReloading) return say('It is being loaded again already.')
-      if (!now.canReload) return say('It is still loading. You can reload it once all of it is loaded.')
+      if (!now.canReload) return say('The microphone holds it up. You can reload it once the microphone is off.')
+      // Still coming in: it starts over, and is heard from zero.
+      if (now.isLive || player.load === 'more') {
+        guess(true, 0, true)
+        return send(live, surface, { word: 'reload' })
+      }
       // What is heard goes on, or stays where it is.
       guess(now.isPlaying, now.at)
       if (live.guess) live.guess.isReloading = true
