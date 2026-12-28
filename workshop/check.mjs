@@ -11,7 +11,7 @@ import { SHOP, typescript } from './lib/find.mjs'; import { isOld, make } from '
 const QUICK = new Set(['mod/types', 'mod/form', 'mod/docs', 'mod/tests', 'helper/flow', 'helper/names', 'helper/keys', 'stage/press', 'lab/day', 'lab/mic', 'lab/kill', 'lab/share'])
 const TESTS = Object.entries({
   'mod/types': 3, 'mod/form': 2, 'mod/docs': 1, 'mod/tests': 14,
-  'helper/flow': 14, 'helper/new': 6, 'helper/reload': 14, 'helper/fail': 9, 'helper/names': 4, 'helper/keys': 4, 'helper/sound': 11,
+  'helper/flow': 14, 'helper/new': 6, 'helper/reload': 14, 'helper/lit': 7, 'helper/fail': 9, 'helper/names': 4, 'helper/keys': 4, 'helper/sound': 11,
   'stage/press': 13, 'stage/speed': 10, 'stage/line': 7, 'stage/size': 13, 'stage/looks': 19,
   'lab/day': 14, 'lab/mic': 15, 'lab/silent': 10, 'lab/two': 13, 'lab/leave': 29, 'lab/call': 18, 'lab/many': 8, 'lab/end': 40, 'lab/race': 40, 'lab/hover': 18,
   'lab/volume': 14, 'lab/kill': 14, 'lab/cut': 25, 'lab/hole': 20, 'lab/broken': 6, 'lab/rest': 17, 'lab/tail': 26, 'lab/late': 18, 'lab/lost': 22, 'lab/stale': 26, 'lab/redial': 28, 'lab/dial': 45, 'lab/slip': 45, 'lab/soon': 35, 'lab/early': 45, 'lab/talk': 25, 'lab/spoken': 30, 'lab/calling': 25,

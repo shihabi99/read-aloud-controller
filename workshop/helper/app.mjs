@@ -34,7 +34,8 @@ const orders = [
   ['later *', `$s = -[double]${rest}; $script:pushedAt = $script:pushedAt.AddSeconds([Math]::Max($s, -($script:pushedAt - [DateTime]::MinValue).TotalSeconds)); if ($script:freeAt) { $script:freeAt = $script:freeAt.AddSeconds([Math]::Max($s, -($script:freeAt - [DateTime]::MinValue).TotalSeconds)) }`],
 ]
 /** Each step: what to send and what must come back (null: nothing does), or how
- *  long to wait. A step of `orders` only sets the scene. */
+ *  long to wait. A step of `orders` only sets the scene. A third part is asked about
+ *  the answer too: it gives what is wrong with it, or nothing. */
 export const play = (steps, seconds = 45) => {
   limit(seconds)
   let script = scriptOf(tapeOf())
@@ -51,8 +52,9 @@ export const play = (steps, seconds = 45) => {
   }
   const helper = start(script, line => {
     if (!line.startsWith('= ')) return
-    const [what, want] = steps[i++]
+    const [what, want, more] = steps[i++], said = more?.(line.slice(2).replace(/ app=.*/, ''))
     is(`${String(i).padStart(3)} ${what.padEnd(16)} ${line.slice(2)}`, want === 'set' ? line === '= set' : new RegExp('^' + want).test(line.slice(2)), 'wanted ' + want)
+    if (more) is(said || '      and the player takes it so', !said)
     next()
   })
   helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 600)))

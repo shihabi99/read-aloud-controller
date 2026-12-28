@@ -23,7 +23,7 @@ const FAILED_MS = 60_000
 const MOST_WAIT_MS = 20_000
 const STEP = 10
 /** The helper's number for how the loading stands. */
-const LOADS: Load[] = ['none', 'more', 'waits', 'whole', 'failed', 'again']
+const LOADS: Load[] = ['none', 'more', 'waits', 'whole', 'failed', 'again', 'held']
 const PLACES = 120
 const NO_BUTTON =
   'No Read aloud button is loaded right now. It appears once a reply has finished.'
@@ -374,7 +374,7 @@ const reload = async ($: EngineInterface, by = ''): Promise<string> => {
   const problem = await act($, 'reload', by)
   if (problem === NO_BUTTON) return NOT_HERE
 
-  return problem || (latest.status === 'reading' || latest.load === 'more' ? NOT_YET : '')
+  return problem || (latest.status === 'reading' || latest.load === 'more' || latest.load === 'held' ? NOT_YET : '')
 }
 
 /** Of several presses of play and pause in a row only the last one counts. */

@@ -4,8 +4,9 @@ export type PlayerStatus = 'idle' | 'done' | 'reading' | 'replaying' | 'paused'
  * `more`: the app reads on unheard, so the loaded part grows. `waits`: the
  * microphone holds the rest up. `again`: loaded again from the start, unheard,
  * for what is missing, or all of it because the person asked for that. `failed`: it broke off. `whole`: loaded to the last word.
+ * `held`: the app itself is paused in the middle of it. `none`: nothing more comes, or it is heard live.
  */
-export type Load = 'none' | 'more' | 'waits' | 'again' | 'failed' | 'whole'
+export type Load = 'none' | 'more' | 'waits' | 'again' | 'failed' | 'whole' | 'held'
 /**
  * `at` and `total` in seconds: where the sound is, and how much of the reply is
  * loaded. `done`: heard whole, ready to replay. `isNewer`: a newer reply waits;

@@ -31,7 +31,8 @@ import { TAPE_SOURCE } from './tape'
 // Answers "= <state> <position> <total> <loading>", loading 1 while more comes
 // in, 2 while the microphone is on and the rest waits for it, 3 once the reply is on the tape
 // whole, 4 where the app could not load the rest, 5 while it is loaded again or held for a
-// moment as the pointer is at the microphone; the
+// moment as the pointer is at the microphone, 6 while the app itself is paused in the middle
+// of the reply (0 is one that is over and lacks something, or being heard live); the
 // state one of reading, replaying, paused, done (a whole reply was heard), idle,
 // none (no button in the page) or error. A last word "new" says that a newer
 // reply waits, "other" that another one is in view. The app's sound is kept in memory
@@ -1386,7 +1387,7 @@ while ($null -ne ($line = [Room]::Next())) {
     }
     $total = if ($hasTape) { [Tape]::Total } else { 0 }
     $now = if ($null -ne $script:at) { $script:at } elseif ($hasTape -and [Tape]::IsPlaying) { [Tape]::Now } else { $total }
-    $load = if ($script:isFailed) { 4 } elseif (Test-Missing) { if ($script:isCut -or $script:wasInUse) { 2 } else { 5 } } elseif (Test-Whole) { 3 } else { [int]((Get-Quiet) -and -not $script:isOver) }
+    $load = if ($script:isFailed) { 4 } elseif (Test-Missing) { if ($script:isCut -or $script:wasInUse) { 2 } else { 5 } } elseif (Test-Whole) { 3 } elseif ($script:isOver) { 0 } elseif (Get-Quiet) { 1 } elseif ('paused', 'replaying', 'idle' -ccontains $state) { 6 } else { 0 }
     $state += ' ' + $now.ToString('0.00', $plain) + ' ' + $total.ToString('0.00', $plain) + ' ' + $load
     if ($other) { $state += ' ' + $other }
   } catch { $load = ''; $state = 'error ' + ($_.Exception.Message -replace '\\s+', ' ') }

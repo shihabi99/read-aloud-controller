@@ -398,6 +398,28 @@ test('Reload says why it does nothing', async ($, on) => {
   await ui.unmount()
 })
 
+test('Reload is grey while the app itself is paused, and typing it says why', async ($, on) => {
+  const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
+  let answer = 'paused 9.00 9.00 6'
+  const { clock, sent, toasts } = setUp(on, () => answer)
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await press('reload')
+  await clock.settle()
+  expect(toasts).toEqual([NOT_YET])
+  expect(sent.includes('reload')).toBe(false)
+  const typed: any = await $.command.run({ command: 'read-aloud', args: 'reload' } as never)
+  expect(typed.text).toBe(NOT_YET)
+  // Over, but not whole, and paused in its replay: that one can be loaded again.
+  answer = 'paused 5.00 9.00 0'
+  await clock.advance(15000)
+  await press('reload')
+  await clock.settle()
+  expect(sent.filter(one => one === 'reload').length).toBe(2)
+  expect(toasts.length).toBe(1)
+  await ui.unmount()
+})
+
 test('/read-aloud reload loads it again too', async ($, on) => {
   const { clock, sent } = setUp(on, what => (what.startsWith('picture') ? 'picture ' + LOUD : `done 9.00 9.00 ${what === 'reload' ? 5 : 3}`))
   const { ui } = await begin($)
