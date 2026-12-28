@@ -89,4 +89,36 @@ Tests are files of this folder (lab/tail is lab/tail.mjs); mod tests are in cont
 | 81 | With 0.24.2 a reply kept its place at the microphone, but Play did nothing for 12 and 20 seconds, and the player said "in a moment" | the app starts its microphone as the mouse goes DOWN (`onPointerDown`) and ends the reading then; our press came at that same moment, mostly too late, and all that was heard had to be read again, unheard and at its own pace. 78 had only hidden that. Now it is paused as the mouse comes to rest there, before the click | lab/early |
 | 82 | A part of a reply was on the recording twice | the app's own button was pressed while the lost part was read again: the app went on from there, onto the end of the old recording | lab/early |
 | 83 | With 0.24.3 the voice and the loading stopped where the mouse only lay on the microphone, without a click | made so on purpose for 81: the reading was paused before a click could come. Now nothing happens without a click: Windows asks the helper before it hands a click on, and one on the microphone waits until the app is paused | lab/early, lab/hover |
-| 84 | With 0.24.4 a click on the microphone was not held back in the real app: the reading was lost and loaded again, and Play did nothing until then. Also where it loaded unheard, which had worked in every version before | the app stood on a screen at 125 %. Windows tells a mouse hook the place of a click in the scale of the main screen, so it seemed to be elsewhere (-1427, 1105 for -1784, 1381). Seen in the log as `click=0`. The tests called the part behind that check. Now the pointer itself is asked for its place, as everywhere else | lab/early, lab/hover |
+| 84 | With 0.24.4 a click on the microphone was not held back in the real app: the reading was lost and loaded again, and Play did nothing until then. Also where it loaded unheard, which had worked in every version before | the app stood on a screen at 125 %. Windows tells a mouse hook the place of a click in the scale of the main screen, so it seemed to be elsewhere (-1427, 1105 for -1784, 1381). Seen in the log as `click=0`. The tests called the part behind that check. Now the pointer itself is asked for its place, as everywhere else. Seen mended in the real app on 29 December, with a reply heard live and with one loading unheard: the click waited 15 to 31 ms, the reading was paused in time (`click=15/Resume`), nothing was read again | lab/early, lab/hover |
+| 85 | (KNOWN, NOT MENDED: the person chose on 27 December to leave it; seen with 0.23.1) the tone of the microphone, or a beep of the app, can be heard in the recording of a reply that is read live. 12 mended only a part of it | `DropBeeps` takes a beep out only with 50 ms of silence on both sides and no longer than 0.4 s. Fed with made-up tones, it left these in: right after a word, 30 ms after a word, with the voice going on right after it, during speech, and one of 450 ms. A second gap was Play pressed right after the microphone, which did not wait for the closing tone; since 0.24.2 it waits (79), by the code, not tried for this. Which one the person met is not known: the log notes no sounds. To mend it: look for beeps next to a word too. One during speech cannot be cut out without hurting the voice | none yet: it needs one that says BAD first |
+| 86 | OPEN, read in the code of 0.24.5, not seen yet. Somebody works in another program and clicks straight on the microphone of the app: the reply being read is cut off, as in 81 | the click is held back only while the app is the window in front (`IsHere`, `IsNear`), and it is not until that click. Better: ask which window is under the pointer | none yet. The lab takes that condition out (`lab/open.mjs`), so it cannot show it |
+| 87 | OPEN, read in the code of 0.24.5, not seen yet. After the app was closed, or the headset went away, while the player had it turned down, the next reply begins with some seconds of silence, and they are missing from the recording too | `Hush.Up` reaches only what sounds at that moment, and forgets that something is still low. As a new reply starts it may look before the app has a sound to turn up, and then not again for 3 s. How long it lasts is an estimate (3 to 4 s) | none yet; lab/kill lets 6 s pass |
+| 88 | OPEN, read in the code of 0.24.5, not seen yet. `/clear` in one conversation takes away the recording started from the player of another | `holder` is set anew whenever the name of the reply on the recording changes. Where the page only gives the same reply another name (`Join-Names`) during a look, it becomes 0, which means anybody may clear it | none yet; lab/heir clears without such a change |
+| 89 | OPEN, read in the code of 0.24.5, not seen yet. A half-read reply is paused with the app's own button: Reload is not grey, but does nothing and does not say why | the answer is `paused` with load 0. The player takes that for "over, but not whole" (`canReload` in `bar.tsx`), and the helper refuses, as the reply is not over | none yet: no test joins the player and the helper |
+
+## Said by a review, not checked again
+
+Four reviewers read the code of 0.24.4 on 29 December. 86 to 89 are from there and were
+looked up once more. These were not, and none was seen in the app. Look each up in the code
+before you believe it; then it gets a number.
+
+- Two conversations side by side: only the first "Dictate" button of the window counts, so
+  half a reply could be shown as whole. Whether the app shows two is not known.
+- With no speaker button in the page, one of two players can miss the end of a reply and
+  show it as playing for about a minute.
+- Two windows of the app: the helper follows the one in front, not the one being read.
+- 15 s of silence count as the end of a reply also while the microphone is on.
+- If the window changes at a bad moment, the helper may stop hearing of button changes.
+- Some presses of Pause do not look at the button's name again just before.
+- A reply of more than 30 minutes: what is read while it is paused is skipped.
+- A sound device that wakes slowly could make two replays run at once.
+- Another sound device while loading unheard: a second or two could be heard aloud.
+- Going back to live could leave a short hole in the recording.
+- Does the recorder also take in the player's own replay? To try: pause a long reply for
+  5 s, Play, let it end, then listen from 0:00 for repeats.
+- Save says "once all of it is loaded" also where that will never be. Save while the
+  conversation doing the work closes gives a message without sense.
+- "Try again" is not shown in a very narrow player while a new reply waits.
+
+Seen in the log, of no harm: `first=` is a senseless big number where a reply was already
+paused in the app before the player knew of it.

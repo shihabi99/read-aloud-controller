@@ -51,7 +51,9 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
 - Sound arrives 80 to 95 ms after it was played: a new recording must wait for the end
   of the old reply, or begin with a scrap of it.
 - The app itself puts a beep of 70 ms at about 1 kHz after some phrases, with no
-  microphone in use (seen). It is taken out of the recording.
+  microphone in use (seen). It is taken out of the recording, but only where there is
+  silence on both sides of it and it is no longer than 0.4 s. The same goes for the tone of
+  the microphone. Next to a word or during speech both stay in: known and left so (85).
 - Speed: short pieces of the recording laid over each other (WSOLA), so the voice keeps
   its pitch. Faster than the app reads works only for what is loaded ahead.
 

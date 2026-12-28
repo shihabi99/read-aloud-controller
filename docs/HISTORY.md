@@ -62,6 +62,14 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 
 The first second of a reply was clipped once, and why is not known; it was not seen again
 with 0.23.1 (73). On a very busy computer a piece can be missing where a reply was
-paused with the app's own button (77). Ideas that were never asked
-for, so ask first: other languages than English, more than one window, a picture of what
+paused with the app's own button (77), or at the start of one (80).
+
+On 29 December four reviewers read the whole code. The way it is built is right, they said:
+no better supported way was found to keep Claude's own voice. Four mistakes from there are
+open (86 to 89), more are listed below the table in `workshop/BUGS.md`. For the inside they
+advise, in this order: answers of the helper that say what is possible ("can reload"), which
+would mend 89; a test that joins the player and the helper; and, step by step, one place
+that makes all decisions, beginning with the microphone.
+
+Ideas that were never asked for, so ask first: other languages than English, more than one window, a picture of what
 is being read in the conversation.
