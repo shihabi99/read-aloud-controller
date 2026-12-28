@@ -54,10 +54,12 @@ player comes by itself with every new conversation.
 
 ### Way 1: in the app
 
-1. Click **+** next to the message box, then **Plugins**, then **Add marketplace**.
-2. Type `shihabi99/read-aloud-controller`
-3. Choose **Add plugin** and take `read-aloud-control`.
-4. Start a new conversation. The player stands above the message box.
+1. Click **Plugins** in the bar on the left.
+2. Click **Add** at the top right, then **Add marketplace**, then **Add from a repository**.
+3. Type `shihabi99/read-aloud-controller` and click **Sync**.
+4. Next to **Read aloud control**, click the small arrow beside **Add to this computer**, and
+   choose **Install for me**. The player is then there in all your projects.
+5. Start a new conversation. The player stands above the message box.
 
 ### Way 2: in a terminal
 
@@ -104,9 +106,10 @@ It does not matter which way you installed it.
 
 **In the app**
 
-1. Click **+** next to the message box, then **Plugins**, then **Manage plugins**.
-2. Choose `read-aloud-control`, then **Uninstall**.
-3. Close the app and open it again. The player is gone.
+1. Click **Plugins** in the bar on the left.
+2. Find **Read aloud control** under **On this computer**.
+3. Click the **⋯** next to **Added**, then **Remove**.
+4. Close the app and open it again. The player is gone.
 
 **In a terminal**
 
