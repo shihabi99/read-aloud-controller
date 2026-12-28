@@ -26,40 +26,71 @@ The same by typing, in the message box:
 
 ## What it needs
 
-**Windows only**, and the Claude desktop app in English. It does not work on a Mac.
-Made and tried with Claude Code 2.1.358. An update of the app may change its page,
-and the player may then need an update too.
+- **Windows.** It does not work on a Mac.
+- **The Claude desktop app, in English.** Made and tried with Claude Code 2.1.358.
+- **[Git for Windows](https://git-scm.com/downloads/win).** Claude Code fetches the player
+  with it. Without it, installing stops with "git not found".
+
+That is all. There is nothing to start or to run: the player comes by itself with every new
+conversation. An update of the app may change its page, and the player may then need an
+update too.
 
 ## How to install it
 
-**In the Claude desktop app:** click **+** next to the message box, then **Plugins**,
-then **Add marketplace**, and type
+Choose one of the two ways.
 
-    shihabi99/read-aloud-controller
+**In the Claude desktop app**
 
-Then choose **Add plugin**, take `read-aloud-control`, and start a new conversation.
+1. Click **+** next to the message box, then **Plugins**, then **Add marketplace**.
+2. Type `shihabi99/read-aloud-controller`
+3. Choose **Add plugin** and take `read-aloud-control`.
+4. Start a new conversation. The player stands above the message box.
 
-**Or in a terminal:**
+**In a terminal**
+
+This needs the `claude` command, which is installed separately from the desktop app
+([how to get it](https://code.claude.com/docs/en/setup)).
 
     claude plugin marketplace add shihabi99/read-aloud-controller
     claude plugin install read-aloud-control@read-aloud-controller
 
-From then on it is there in every new conversation.
+Then start a new conversation in the app.
 
-**To get a newer version**, in a terminal:
+## How to update it
+
+In a terminal:
 
     claude plugin marketplace update read-aloud-controller
     claude plugin update read-aloud-control@read-aloud-controller
 
 Then close the app and open it again, so that every open conversation has the new one.
 
-**To remove it:**
+## How to uninstall it
+
+**In the Claude desktop app**
+
+1. Click **+** next to the message box, then **Plugins**, then **Manage plugins**.
+2. Choose `read-aloud-control`, then **Uninstall**.
+3. Close the app and open it again.
+
+**In a terminal**
 
     claude plugin uninstall read-aloud-control@read-aloud-controller
+    claude plugin marketplace remove read-aloud-controller
 
-**From a folder on your computer**, to change it yourself: the same two lines, with the
-path of the folder in place of `shihabi99/read-aloud-controller`. The player then runs
-from that folder, so it has to stay where it is.
+Then close the app and open it again. The second line only makes Claude Code forget where
+the player came from.
+
+You do not want to remove it, only not see it for a while? Type `/read-aloud hide`, and
+`/read-aloud show` to bring it back.
+
+The buttons of the app may be named a little differently in another version of it.
+
+## How to run it from your own folder
+
+To change it yourself: the same two lines as for installing in a terminal, with the path of
+the folder in place of `shihabi99/read-aloud-controller`. The player then runs from that
+folder, so it has to stay where it is.
 
 ## How to go on building it
 
