@@ -879,6 +879,7 @@ function Start-New($scene) {
   $script:wasPaused = $false
   $script:isIgnored = $false
   $script:from = $key
+  $script:isBegun = $true
   Reset-Cut
   Set-Loud
   return 'reading'
@@ -967,6 +968,7 @@ function Get-Found([bool]$isReplaying) {
       # Caught as it began, or found in the middle of it?
       $soon = [DateTime]::UtcNow.AddSeconds(-3)
       $script:isPartial = -not $isStarted -and $id -ceq $wasResume -or -not ($lookedBefore -gt $soon -or ($hasEar -and [Ear]::StartedAt -gt $soon))
+      if ($id -cne $script:from) { $script:isBegun = $true }
       $script:from = $id
       $script:isWhole = $false
       $script:startAt = $script:sceneAt
@@ -1143,6 +1145,7 @@ function Set-Resumed($scene) {
     if ($script:isOver -or $key -cne $script:from) {
       # Paused before we knew of it: its beginning is not on the tape.
       if ($hasTape) { [Tape]::Clear() }
+      if ($key -cne $script:from) { $script:isBegun = $true }
       $script:from = $key
       $script:isPartial = $true
       $script:isWhole = $false
@@ -1351,6 +1354,9 @@ try { if ((Get-Item $log -ErrorAction Stop).Length -gt 200000) { Remove-Item $lo
 $noted = ''
 # The player that chose what is on the tape; 0 where that was the app's own button.
 $script:holder = 0
+# A recording was begun by what is being done now. That the page gives the reply on it
+# another name is none.
+$script:isBegun = $false
 $stood = ''
 $other = ''
 while ($null -ne ($line = [Room]::Next())) {
@@ -1371,9 +1377,9 @@ while ($null -ne ($line = [Room]::Next())) {
     else {
       $stood = ''
       $other = ''
-      $was = $script:from
+      $script:isBegun = $false
       $state = [string](Get-State $line)
-      if ($script:from -cne $was) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
+      if ($script:isBegun) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
       if (($state -eq 'idle' -and (Test-Whole)) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
       if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
       $stood = $state
