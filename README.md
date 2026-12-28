@@ -28,8 +28,9 @@ The same by typing, in the message box:
 
 - **Windows.** It does not work on a Mac.
 - **The Claude desktop app, in English.** Made and tried with Claude Code 2.1.358.
-- **[Git for Windows](https://git-scm.com/downloads/win).** Claude Code fetches the player
-  with it. Without it, installing stops with "git not found".
+- **[Git for Windows](https://git-scm.com/downloads/win)**, only to fetch the player and its
+  updates from GitHub. The player itself does not use it. There is also a way
+  [without Git](#without-git).
 
 That is all. There is nothing to start or to run: the player comes by itself with every new
 conversation. An update of the app may change its page, and the player may then need an
@@ -37,7 +38,7 @@ update too.
 
 ## How to install it
 
-Choose one of the two ways.
+Choose one of these ways.
 
 **In the Claude desktop app**
 
@@ -56,7 +57,24 @@ This needs the `claude` command, which is installed separately from the desktop 
 
 Then start a new conversation in the app.
 
+### Without Git
+
+1. [Download the player as a ZIP file](https://github.com/shihabi99/read-aloud-controller/archive/refs/heads/main.zip).
+2. Unpack it into a folder that can stay where it is, your Documents say: the player runs
+   from there. The right folder is the one with `mod` and `README.md` in it: Windows may
+   put it inside another one of the same name.
+3. In a terminal (this too needs the `claude` command), with the place of that folder
+   between the quotes:
+
+       claude plugin marketplace add "C:\Users\you\Documents\read-aloud-controller-main"
+       claude plugin install read-aloud-control@read-aloud-controller
+
+4. Start a new conversation in the app.
+
 ## How to update it
+
+New versions do not come by themselves: the player is not from Anthropic, and for plugins
+from others Claude Code leaves automatic updates off until you turn them on.
 
 In a terminal:
 
@@ -64,6 +82,12 @@ In a terminal:
     claude plugin update read-aloud-control@read-aloud-controller
 
 Then close the app and open it again, so that every open conversation has the new one.
+
+**To have it updated by itself:** start `claude` in a terminal, type `/plugin`, go to
+**Marketplaces**, choose `read-aloud-controller` and turn on auto-update.
+
+**Installed without Git:** close the app, download the ZIP file again, put the new folder in
+the place of the old one, and open the app.
 
 ## How to uninstall it
 
