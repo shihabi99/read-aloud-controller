@@ -9,7 +9,7 @@ controls the app's own "Read aloud", in Claude's own voice.
 - A paused reply goes on loading, and you can see when all of it is there
 - **Reload** loads a reply again if its sound came out wrong; your place stays. It works once the whole reply is loaded, not while it is still coming in: the app has no way to start a reading over
 - Save a reply as a sound file (it goes into Downloads)
-- It pauses as you click the microphone, waits while you use it, and goes on loading after it
+- It pauses as you click the microphone, also straight from another program, waits while you use it, and goes on loading after it
 - Three sizes: hold **Size** and move the mouse up or down
 - **Ctrl + Shift + Space** plays and pauses from any program
 - **Ctrl + Shift + Alt + ←** and **→** go back and forward 10 seconds, also from any program
@@ -87,7 +87,7 @@ It sends nothing to the internet.
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.24.5. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Version 0.24.6. What changed in each version is in `docs/HISTORY.md`. Made with Claude
 Code. This is not a product of Anthropic, and not supported by them.
 
 ## License

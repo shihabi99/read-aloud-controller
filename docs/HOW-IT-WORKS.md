@@ -36,7 +36,9 @@ with any update: Claude desktop 20.3155 with Claude Code 2.1.358, December 2026.
 The requests and answers are listed at the top of `mod/hooks/presser.ts`. An answer is
 `= <state> <position> <total> <loading> [new|other]`. Loading: 0 nothing, 1 more comes
 in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
-5 again from the start. A line `!` comes unasked when a button changed.
+5 again from the start, 6 the app itself is paused in the middle of the reply. 0 with a reply
+that is over means that it lacks something: that one can be loaded again, 6
+cannot. A line `!` comes unasked when a button changed.
 
 ## The recording
 
@@ -48,6 +50,10 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
 - So loading goes at reading speed, and nothing can be heard that the app has not read.
 - A helper that is killed leaves the app turned down. The next one mends that: a volume
   at or below 0.0011 can only be ours.
+- Windows keeps that volume also where the app was closed, or its headset went, while it was
+  turned down, and gives it to the app's next sound there. There is nothing to turn up until
+  that sound comes. So `Hush.Watch` looks for it every 40 ms from the start of a reading until
+  the voice is heard (10 s at the most; a look takes about 7 ms).
 - Sound arrives 80 to 95 ms after it was played: a new recording must wait for the end
   of the old reply, or begin with a scrap of it.
 - The app itself puts a beep of 70 ms at about 1 kHz after some phrases, with no
@@ -88,7 +94,11 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
   The place Windows tells with the click is of no use: it is in the scale of the main
   screen, whatever the thread says it can do. `GetCursorPos` is right there too. The hook is
   there only while a reply is being read and the pointer is within 200 pixels of the
-  microphone. The log has it as `click=<ms waited>/<what the button said then>`. With a key
+  microphone. Whose click it is `WindowFromPoint` says, not which window is in front: the app
+  is mostly not in front yet where one comes from another program, and a window of another
+  program may lie over the microphone. (On the real page all 97 buttons in view gave the
+  app's own window, in 0.3 ms at the most.)
+  The log has it as `click=<ms waited>/<what the button said then>`. With a key
   or a finger Windows does not ask, and the app may be first: then the press meets "Read
   aloud" and starts the reply again (`Set-Slipped`). Windows may not tell of a name that
   stood for some 30 ms only, and tells of one start twice: so any start within two
@@ -119,7 +129,8 @@ conversation is in view.
 - The word of a shortcut (`!key`, `!back`, `!forward`) goes to the player last used, for
   its messages; the speed is one
   for all (`!speed`).
-- `/clear` leaves alone what was started from another conversation's player. The end of a
+- `/clear` leaves alone what was started from another conversation's player. Whose it is
+  (`$script:holder`) changes only where a recording is begun. The end of a
   turn lights "New reply" only for a reply that was not last in the page before it.
 - Helpers from before 0.18 know nothing of this. Until each open conversation has loaded
   the new version, they disturb each other as before.
@@ -127,6 +138,8 @@ conversation is in view.
   has loaded 0.19: closing and opening the app does it.
 - A host from before 0.23 does not know `reload`, and starts or goes on with the reply
   instead. It works once every open conversation has loaded 0.23, in the same way.
+- A host from before 0.24.6 answers 0 where a newer one answers 6: Reload is lit then though it
+  can do nothing. An older player takes 6 for 0. Both as it was before.
 
 ## Loading a reply again
 
