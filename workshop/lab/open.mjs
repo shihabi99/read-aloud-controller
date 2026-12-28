@@ -16,6 +16,12 @@ const EVEN = `
   // How loud each tenth of a second is: the stand-in's voice never changes.
   public static string Even() { var all = new List<string>(); byte[] x = Part(0, int.MaxValue); for (int at = 0; at + 4800 <= x.Length; at += 4800) { int top = 0; for (int i = 0; i < 4800; i += 2) top = Math.Max(top, Math.Abs((int)BitConverter.ToInt16(x, at + i))); all.Add(top.ToString()); } return string.Join(~ ~, all.ToArray()); }`
 const MOUSE = `public static class Mouse {
+  // For isReal: a pointer that lies so far from the middle of the microphone, and whose window is there.
+  public static volatile int DX, DY;
+  [DllImport(~user32.dll~)] static extern IntPtr WindowFromPoint(Mic.Spot p); [DllImport(~user32.dll~)] static extern IntPtr GetAncestor(IntPtr h, uint how); [DllImport(~user32.dll~)] static extern IntPtr GetForegroundWindow();
+  static object Of(string name) { return typeof(Mic).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null); }
+  public static bool At(out Mic.Spot p) { var real = Mic.Real((Rect)Of(~place~), (Rect)Of(~whole~), (IntPtr)Of(~window~)); p = new Mic.Spot(); if (real.IsEmpty) return false; p.X = (int)(real.X + real.Width / 2) + DX; p.Y = (int)(real.Y + real.Height / 2) + DY; return true; }
+  public static string Whose() { Mic.Spot p; if (!At(out p)) return ~nobody's~; return (GetAncestor(WindowFromPoint(p), 2) == (IntPtr)Of(~window~) ? ~the app's~ : ~another's~) + (GetForegroundWindow() == (IntPtr)Of(~window~) ? ~, in front~ : ~, not in front~); }
   public static volatile bool IsOverIt, IsDown, IsOnSpeaker; public static volatile int Gap; public static volatile bool IsInGap; public static volatile int X;
   // As Windows asks before it hands on a click there. On a screen with another scale than
   // the main one it tells the place in the main one's: here 125 to 100 percent.
@@ -33,15 +39,19 @@ const MOUSE = `public static class Mouse {
 /** `isBroken`: the part with the tape does not compile, as on another Windows.
  *  `late`: Windows tells so many milliseconds later that a reading has begun.
  *  `slow`: it tells of every change so much later, in the same order; `lost`: never
- *  of a button that now bears such a name. */
-const make = (isBroken, late, slow, lost) => {
+ *  of a button that now bears such a name.
+ *  `isReal`: which window is in front and which lies under the pointer counts as in
+ *  Windows itself; only where the pointer is, is made up. */
+const make = (isBroken, late, slow, lost, isReal) => {
   let tape = tapeOf(APP)
   tape = swap(tape, 'public static bool Down() {', LOOKS + '\n  public static bool Down() {')
   tape = swap(tape, 'static byte[] Part(long at', EVEN + '\n  static byte[] Part(long at')
   if (isBroken) tape = swap(tape, 'public static class Tape {', 'public static class Tape { broken')
   let all = scriptOf(tape, APP)
   all = swap(all, 'public static class Mic {', MOUSE + 'public static class Mic {')
-  all = swap(all, 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && (p = new Spot { X = Mouse.X }).X == p.X && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
+  if (isReal) all = swap(all, 'GetCursorPos(out p)', 'Mouse.At(out p)')
+  // Up to 0.24.5 it went by the window in front.
+  else all = swap(all, all.includes('IsUnder(p, of)') ? 'GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y) && IsUnder(p, of)' : 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && (p = new Spot { X = Mouse.X }).X == p.X && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
   // 0.24.4 went by the place Windows tells with a click.
   if (all.includes('GetForegroundWindow() == of && Real(at, all, of).Contains(p.X, p.Y)')) all = swap(all, 'GetForegroundWindow() == of && Real(at, all, of).Contains(p.X, p.Y)', 'Mouse.IsOverIt && Real(at, all, of).Contains(p.X, p.Y)')
   all = swap(all, 'GetAsyncKeyState(main) < 0', 'Mouse.IsDown')
@@ -71,8 +81,8 @@ const make = (isBroken, late, slow, lost) => {
 
 const t0 = performance.now(), at = () => ((performance.now() - t0) / 1000).toFixed(1).padStart(5) + ' s'
 /** The stand-in: rows by name; `said` holds what it told, each with its time. */
-const pageOf = ids => {
-  const app = keep(spawn(`${ROOM}/${APP}.exe`, ids, { windowsHide: true })), said = []
+const pageOf = (ids, env = process.env) => {
+  const app = keep(spawn(`${ROOM}/${APP}.exe`, ids, { windowsHide: true, env })), said = []
   let rest = ''
   app.stdin.on('error', () => {})
   app.stdout.on('data', d => { rest += d; const lines = rest.split('\n'); rest = lines.pop(); for (const one of lines) said.push(one.trim()) })
@@ -84,11 +94,12 @@ const pageOf = ids => {
  * helper, one a second while something moves, and the word for each press.
  *   page     an open stand-in to share; else one of its own, with `ids`
  *   slowly   each look takes as long as on the real page
+ *   isReal   see `make`
  */
-export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, slow = 0, lost = '', name = '' } = {}) => {
+export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, slow = 0, lost = '', name = '', isReal = false } = {}) => {
   let answered, isActing = false, isLooking = false, isStale = false, isDeaf = false, timer = null, pace = 0, last = ''
   const now = { state: '', at: 0, total: 0, load: '', other: '', words: '' }
-  const helper = start(make(isBroken, late, slow, lost), line => { if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line === '!back' || line === '!forward') (now.jumps ??= []).push(line); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
+  const helper = start(make(isBroken, late, slow, lost, isReal), line => { if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line === '!back' || line === '!forward') (now.jumps ??= []).push(line); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
   if (!isBroken) helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 500)))
   let queue = Promise.resolve()
   const ask = what => queue = queue.then(() => new Promise(done => { answered = done; helper.stdin.write(what + '\n') }))

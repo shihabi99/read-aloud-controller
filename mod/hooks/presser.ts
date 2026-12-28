@@ -71,6 +71,8 @@ public static class Mic {
   [DllImport(~user32.dll~)] static extern short GetAsyncKeyState(int key);
   [DllImport(~user32.dll~)] static extern int GetSystemMetrics(int which);
   [DllImport(~user32.dll~)] static extern IntPtr GetForegroundWindow();
+  [DllImport(~user32.dll~)] static extern IntPtr WindowFromPoint(Spot at);
+  [DllImport(~user32.dll~)] static extern IntPtr GetAncestor(IntPtr h, uint which);
   delegate IntPtr Hook(int code, IntPtr what, IntPtr with);
   [DllImport(~user32.dll~)] static extern IntPtr SetWindowsHookEx(int kind, Hook how, IntPtr of, uint thread);
   [DllImport(~user32.dll~)] static extern bool UnhookWindowsHookEx(IntPtr hook);
@@ -118,16 +120,20 @@ public static class Mic {
   // Goes by the pointer itself: the place that Windows tells with a click is in the
   // scale of the main screen, also where the app stands on one with another.
   static bool IsThere(Rect at, Rect all, IntPtr of) {
-    Spot p; return !at.IsEmpty && GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y);
+    Spot p; return !at.IsEmpty && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y) && IsUnder(p, of);
   }
+  // Whose click it would be: the app's also while another program is in front, and not
+  // the app's where a window of another one lies over the microphone.
+  static bool IsUnder(Spot p, IntPtr of) { return GetAncestor(WindowFromPoint(p), 2) == of; }
   // Until the app is paused.
   public static void Hold() {
     var watch = System.Diagnostics.Stopwatch.StartNew();
     Found = ~late~; done.Reset(); isAsked = true; asked.Set(); done.WaitOne(Longest); Waited = (int)watch.ElapsedMilliseconds;
   }
   static bool IsNear(Rect at, Rect all, IntPtr of) {
-    Spot p; if (at.IsEmpty || GetForegroundWindow() != of || !GetCursorPos(out p)) return false;
-    Rect real = Real(at, all, of); if (real.IsEmpty) return false; real.Inflate(Near, Near); return real.Contains(p.X, p.Y);
+    Spot p; if (at.IsEmpty || !GetCursorPos(out p)) return false;
+    Rect real = Real(at, all, of); if (real.IsEmpty) return false; real.Inflate(Near, Near);
+    return real.Contains(p.X, p.Y) && (GetForegroundWindow() == of || IsUnder(p, of));
   }
   public static void Arm(AutomationElement button, Rect at, Rect all, IntPtr of) {
     lock (gate) { pause = button; place = at; whole = all; window = of; }

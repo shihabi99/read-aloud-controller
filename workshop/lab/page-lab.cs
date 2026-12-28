@@ -118,7 +118,9 @@ public static class PageLab {
     foreach (string id in a) page.Children.Add(Row(id)); mic = new Button { Content = "Dictate", Width = 40, Height = 30, HorizontalAlignment = HorizontalAlignment.Left };
     var all = new StackPanel { Background = System.Windows.Media.Brushes.White }; all.Children.Add(page); all.Children.Add(new Button { Content = "Send", Height = 20 }); all.Children.Add(mic); all.Children.Add(endCall);
     // WS_POPUP | WS_VISIBLE; not in the taskbar, never active.
-    var how = new HwndSourceParameters("page-lab", 400, 600) { PositionX = -21000, PositionY = -21000, WindowStyle = unchecked((int)0x90000000), ExtendedWindowStyle = 0x08000080 };
+    // All stand-ins lie at one place, unless READ_ALOUD_LEFT says another.
+    int left; if (!int.TryParse(Environment.GetEnvironmentVariable("READ_ALOUD_LEFT"), out left)) left = -21000;
+    var how = new HwndSourceParameters("page-lab", 400, 600) { PositionX = left, PositionY = -21000, WindowStyle = unchecked((int)0x90000000), ExtendedWindowStyle = 0x08000080 };
     var source = new HwndSource(how) { RootVisual = new UserControl { Content = all } };
     new Thread(Sound) { IsBackground = true }.Start(); Tell("window " + source.Handle);
     new Thread(() => { string line; while ((line = Console.ReadLine()) != null) { if (line.Trim() == "quit") break; string l = line; source.Dispatcher.BeginInvoke(new Action(() => Do(l))); } isDone = true; Thread.Sleep(60); Environment.Exit(0); }) { IsBackground = true }.Start();
