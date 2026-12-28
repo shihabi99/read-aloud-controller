@@ -24,97 +24,120 @@ The same by typing, in the message box:
 | `/read-aloud reload` | load the reply again |
 | `/read-aloud hide`, `/read-aloud show` | hide the player, or bring it back. While it is hidden, its shortcuts are off |
 
-## What it needs
+## What you need
 
-- **Windows.** It does not work on a Mac.
-- **The Claude desktop app, in English.** Made and tried with Claude Code 2.1.358.
-- **[Git for Windows](https://git-scm.com/downloads/win)**, only to fetch the player and its
-  updates from GitHub. The player itself does not use it. There is also a way
-  [without Git](#without-git).
+Always: **Windows** (it does not work on a Mac) and the **Claude desktop app in English**.
+Made and tried with Claude Code 2.1.358.
 
-That is all. There is nothing to start or to run: the player comes by itself with every new
-conversation. An update of the app may change its page, and the player may then need an
-update too.
+Then choose one way to install it:
+
+| | Good for | Needs Git | Needs the `claude` command |
+|---|---|---|---|
+| **Way 1: in the app** | most people | yes | no |
+| **Way 2: in a terminal** | who likes to type | yes | yes |
+| **Way 3: with a ZIP file** | who has no Git | no | yes |
+
+**Do I have them?** Open PowerShell from the Start menu and type `git --version` and
+`claude --version`. A number means yes. An error means no:
+
+| Missing | Type this in PowerShell, then open a new PowerShell window |
+|---|---|
+| Git | `winget install --id Git.Git -e` or get it from [its page](https://git-scm.com/downloads/win) |
+| `claude` | `irm https://claude.ai/install.ps1 \| iex` ([more about it](https://code.claude.com/docs/en/setup)) |
+
+After installing Git, also close the Claude app and open it again.
+
+Git only fetches the player from GitHub. There is nothing else to install, start or run: the
+player comes by itself with every new conversation.
 
 ## How to install it
 
-Choose one of these ways.
-
-**In the Claude desktop app**
+### Way 1: in the app
 
 1. Click **+** next to the message box, then **Plugins**, then **Add marketplace**.
 2. Type `shihabi99/read-aloud-controller`
 3. Choose **Add plugin** and take `read-aloud-control`.
 4. Start a new conversation. The player stands above the message box.
 
-**In a terminal**
+### Way 2: in a terminal
 
-This needs the `claude` command, which is installed separately from the desktop app
-([how to get it](https://code.claude.com/docs/en/setup)).
+1. Open PowerShell and type these two lines, one after the other:
 
-    claude plugin marketplace add shihabi99/read-aloud-controller
-    claude plugin install read-aloud-control@read-aloud-controller
+       claude plugin marketplace add shihabi99/read-aloud-controller
+       claude plugin install read-aloud-control@read-aloud-controller
 
-Then start a new conversation in the app.
+2. Start a new conversation in the app.
 
-### Without Git
+### Way 3: with a ZIP file, without Git
 
-1. [Download the player as a ZIP file](https://github.com/shihabi99/read-aloud-controller/archive/refs/heads/main.zip).
+1. [Download the ZIP file](https://github.com/shihabi99/read-aloud-controller/archive/refs/heads/main.zip).
 2. Unpack it into a folder that can stay where it is, your Documents say: the player runs
-   from there. The right folder is the one with `mod` and `README.md` in it: Windows may
-   put it inside another one of the same name.
-3. In a terminal (this too needs the `claude` command), with the place of that folder
-   between the quotes:
+   from there.
+3. Find the folder with `mod` and `README.md` in it. Windows may have put it inside another
+   one of the same name.
+4. Open PowerShell and type these two lines, with the place of that folder between the quotes:
 
        claude plugin marketplace add "C:\Users\you\Documents\read-aloud-controller-main"
        claude plugin install read-aloud-control@read-aloud-controller
 
-4. Start a new conversation in the app.
+5. Start a new conversation in the app.
 
 ## How to update it
 
 New versions do not come by themselves: the player is not from Anthropic, and for plugins
 from others Claude Code leaves automatic updates off until you turn them on.
 
-In a terminal:
+**Ways 1 and 2:** in PowerShell, then close the app and open it again:
 
     claude plugin marketplace update read-aloud-controller
     claude plugin update read-aloud-control@read-aloud-controller
 
-Then close the app and open it again, so that every open conversation has the new one.
+**Way 3:** close the app, download the ZIP file again, put the new folder in the place of the
+old one, and open the app.
 
-**To have it updated by itself:** start `claude` in a terminal, type `/plugin`, go to
+**By itself (ways 1 and 2):** start `claude` in PowerShell, type `/plugin`, go to
 **Marketplaces**, choose `read-aloud-controller` and turn on auto-update.
-
-**Installed without Git:** close the app, download the ZIP file again, put the new folder in
-the place of the old one, and open the app.
 
 ## How to uninstall it
 
-**In the Claude desktop app**
+It does not matter which way you installed it.
+
+**In the app**
 
 1. Click **+** next to the message box, then **Plugins**, then **Manage plugins**.
 2. Choose `read-aloud-control`, then **Uninstall**.
-3. Close the app and open it again.
+3. Close the app and open it again. The player is gone.
 
 **In a terminal**
 
-    claude plugin uninstall read-aloud-control@read-aloud-controller
-    claude plugin marketplace remove read-aloud-controller
+1. In PowerShell:
 
-Then close the app and open it again. The second line only makes Claude Code forget where
-the player came from.
+       claude plugin uninstall read-aloud-control@read-aloud-controller
+       claude plugin marketplace remove read-aloud-controller
 
-You do not want to remove it, only not see it for a while? Type `/read-aloud hide`, and
-`/read-aloud show` to bring it back.
+2. Close the app and open it again. The player is gone.
 
-The buttons of the app may be named a little differently in another version of it.
+The second line makes Claude Code forget where the player came from. Installed with a ZIP
+file, you can now delete its folder too.
+
+Only want it out of sight for a while? Type `/read-aloud hide`, and `/read-aloud show` to
+bring it back.
+
+## If something does not work
+
+| What you see | What to do |
+|---|---|
+| "git not found" | Install Git (see [What you need](#what-you-need)), close the app or PowerShell, open it again, and repeat the step. Or take way 3 |
+| "claude is not recognized" | Install the `claude` command and open a new PowerShell window. Or take way 1 |
+| No player after installing | Start a new conversation. Still none: close the app completely, also at its icon near the clock, and open it again. Type `/read-aloud show`, as it may be hidden |
+| "No Read aloud button is loaded right now" | Wait until Claude has finished a reply |
+| A button has another name | The app changes now and then. Take way 2, or the terminal for uninstalling |
+| The player worked, and stopped after an update of the app | [Update the player](#how-to-update-it) |
 
 ## How to run it from your own folder
 
-To change it yourself: the same two lines as for installing in a terminal, with the path of
-the folder in place of `shihabi99/read-aloud-controller`. The player then runs from that
-folder, so it has to stay where it is.
+To change it yourself: the same two lines as in way 3, with the place of your own folder. The
+player then runs from that folder, so it has to stay where it is.
 
 ## How to go on building it
 
