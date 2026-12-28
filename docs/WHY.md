@@ -13,7 +13,7 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | It presses the app's own button | There is no other way in for a mod: the app offers none for its Read aloud |
 | A pause goes on loading | Asked for: "as YouTube does". The app cannot, so it reads on unheard |
 | Paused at the microphone, and going on by itself after it | Else the microphone ends the reading for good |
-| Paused as the mouse comes to rest on the microphone (50 ms), not only at the click | The app ends the reading as the mouse goes down, and a press at that moment is mostly too late: then all has to be read again, as long as one had listened. The price: one hears a short stop where the mouse only rests there. Not done: holding the click back with a hook on the mouse, as that would reach into every program |
+| A click on the microphone waits until the reading is paused, by a hook on the mouse | The app ends the reading as the mouse goes down, and a press at that moment is mostly too late: then all has to be read again, as long as one had listened. Tried in 0.24.3 and refused: pausing as the mouse comes to rest there, as voice and loading then stopped without a click. A hook reaches into every program, so it is there only while a reply is being read and the mouse is near the microphone, looks at nothing but where the left button goes down, and holds a click for a quarter of a second at the most |
 | In a voice call it never turns the app down | Claude must be heard in the call |
 | What was said in a call is no "New reply" | One has just heard it |
 | A finished reply is played from the recording | It was loaded once, there is no reason to load it again |

@@ -134,6 +134,16 @@ export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = fal
     /** A click with the mouse on the app's own speaker button of that reply. */
     click: async id => { await lab('[Mouse]::IsOnSpeaker = $true; [Mouse]::IsDown = $true'); await wait(70); page.tell('click ' + id); await lab('[Mouse]::IsDown = $false') },
     mouse: (over, down) => lab(`[Mouse]::IsOverIt = $${over}; [Mouse]::IsDown = $${down}`),
+    /** A click on the microphone, as Windows and the app take it: it waits where the player
+     *  holds it back, and what is not paused by then is ended. Whether it was paused. */
+    mic: async () => {
+      const n = page.said.length
+      await lab('[Mouse]::IsOverIt = $true; if ([Mic].GetMethod("Hold") -and [Mic]::IsGuarded) { [Mic]::Hold() }'.replaceAll('"', "'"))
+      const isPaused = /^Pause/.test(me.clicks(n).at(-1) ?? '')
+      if (!isPaused) page.tell('stop')
+      page.tell('mic busy'); await me.mouse(true, true); await wait(90); await me.mouse(true, false)
+      return isPaused
+    },
     /** What the app's own buttons were pressed to do since `n` lines ago. */
     clicks: n => page.said.slice(n).filter(l => l.includes(' clicked ')).map(l => l.replace(/^\d+ clicked /, '')),
     says: async () => { page.tell('say'); await wait(60); return page.said.at(-1).replace(/^\d+ names /, '') },

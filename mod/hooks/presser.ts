@@ -70,7 +70,14 @@ public static class Mic {
   [DllImport(~user32.dll~)] static extern short GetAsyncKeyState(int key);
   [DllImport(~user32.dll~)] static extern int GetSystemMetrics(int which);
   [DllImport(~user32.dll~)] static extern IntPtr GetForegroundWindow();
-  static readonly object gate = new object(); static AutomationElement pause; static Rect place = Rect.Empty, whole = Rect.Empty; static IntPtr window; static bool onHover, wasDown; static Thread eye;
+  delegate IntPtr Hook(int code, IntPtr what, IntPtr with);
+  [DllImport(~user32.dll~)] static extern IntPtr SetWindowsHookEx(int kind, Hook how, IntPtr of, uint thread);
+  [DllImport(~user32.dll~)] static extern bool UnhookWindowsHookEx(IntPtr hook);
+  [DllImport(~user32.dll~)] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr what, IntPtr with);
+  [DllImport(~user32.dll~)] static extern int GetMessage(out Keys.Note note, IntPtr of, uint from, uint to);
+  [DllImport(~user32.dll~)] static extern bool PostThreadMessage(uint thread, uint what, IntPtr a, IntPtr b);
+  [DllImport(~kernel32.dll~)] static extern uint GetCurrentThreadId();
+  static readonly object gate = new object(); static AutomationElement pause; static Rect place = Rect.Empty, whole = Rect.Empty; static IntPtr window; static bool wasDown; static Thread eye;
   // One helper at a time, where two sessions have one each.
   static readonly Mutex turn = new Mutex(false, ~read-aloud-control.press~);
   public static Action<int> Silence = delegate { }; public static Action Wake = delegate { }, Slip = delegate { };
@@ -79,14 +86,45 @@ public static class Mic {
   // the button says Read aloud by the time our press arrives, and that starts it anew.
   public static AutomationElement Pressed; public static DateTime PressedAt; public static volatile bool HasSlipped;
   // The app starts its microphone as the mouse goes down, and ends a reading that is
-  // not paused by then: our press at that moment is mostly too late. So it is made as
-  // the mouse gets there; while the app is heard, once it has been there for a moment,
-  // for one that only passes over is not to be heard. One that lies there is no sign
-  // either, until it stirs.
-  // IsRest: held by such a mouse, and not clicked so far.
-  public static volatile bool IsRest;
-  public static void Arm(AutomationElement button, Rect at, Rect all, IntPtr of, bool hover) {
-    lock (gate) { pause = button; place = at; whole = all; window = of; onHover = hover; }
+  // not paused by then: our press at that moment is mostly too late. So Windows asks us
+  // before it hands a click on: one on the microphone waits until the app is paused, a
+  // quarter of a second at the most. Nothing is taken away, changed or made up; and we
+  // are asked only while the pointer is near the microphone and a reply is being read.
+  // A mouse that is there and does not click means nothing.
+  const int Longest = 250, Near = 200;
+  static readonly Hook onMouse = OnMouse; static Thread guard; static uint guardId; static volatile bool isRefused;
+  static readonly AutoResetEvent asked = new AutoResetEvent(false); static readonly ManualResetEvent done = new ManualResetEvent(false); static volatile bool isAsked;
+  public static volatile bool IsGuarded;
+  // For the log: how many ms the last click waited, and what the button said then.
+  public static volatile int Waited; public static volatile string Found = ~-~;
+  static void Guard() {
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    IntPtr hook = IntPtr.Zero;
+    try {
+      guardId = GetCurrentThreadId(); hook = SetWindowsHookEx(14, onMouse, IntPtr.Zero, 0);
+      if (hook == IntPtr.Zero) { isRefused = true; return; }
+      IsGuarded = true; Keys.Note note; while (GetMessage(out note, IntPtr.Zero, 0, 0) > 0) { }
+    } catch { isRefused = true; } finally { IsGuarded = false; if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); }
+  }
+  static IntPtr OnMouse(int code, IntPtr what, IntPtr with) {
+    try { if (code >= 0 && what.ToInt32() == 0x201 && IsHere((Spot)Marshal.PtrToStructure(with, typeof(Spot)))) Hold(); } catch { }
+    return CallNextHookEx(IntPtr.Zero, code, what, with);
+  }
+  static bool IsHere(Spot p) {
+    Rect at, all; IntPtr of; lock (gate) { if (pause == null) return false; at = place; all = whole; of = window; }
+    return !Held && GetForegroundWindow() == of && Real(at, all, of).Contains(p.X, p.Y);
+  }
+  // Until the app is paused.
+  public static void Hold() {
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    Found = ~late~; done.Reset(); isAsked = true; asked.Set(); done.WaitOne(Longest); Waited = (int)watch.ElapsedMilliseconds;
+  }
+  static bool IsNear(Rect at, Rect all, IntPtr of) {
+    Spot p; if (at.IsEmpty || GetForegroundWindow() != of || !GetCursorPos(out p)) return false;
+    Rect real = Real(at, all, of); if (real.IsEmpty) return false; real.Inflate(Near, Near); return real.Contains(p.X, p.Y);
+  }
+  public static void Arm(AutomationElement button, Rect at, Rect all, IntPtr of) {
+    lock (gate) { pause = button; place = at; whole = all; window = of; }
     if (eye != null) return;
     eye = new Thread(Look); eye.IsBackground = true; eye.Start();
   }
@@ -118,11 +156,12 @@ public static class Mic {
   static void Look() {
     try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
     int main = GetSystemMetrics(23) != 0 ? 2 : 1;
-    long cameAt = 0, stirredAt = 0; bool isSpent = false; int x = 0, y = 0;
     for (;;) {
-      AutomationElement button; Rect at, all; IntPtr of; bool hover; lock (gate) { button = pause; at = place; all = whole; of = window; hover = onHover; }
-      Thread.Sleep(button == null && !Held && GetForegroundWindow() != app ? 150 : 20);
-      Spot p = new Spot(); bool was = IsOver;
+      AutomationElement button; Rect at, all; IntPtr of; lock (gate) { button = pause; at = place; all = whole; of = window; }
+      asked.WaitOne(button == null && !Held && GetForegroundWindow() != app ? 150 : 20);
+      bool isHeldBack = isAsked; isAsked = false;
+      if (isHeldBack) lock (gate) button = pause;
+      Spot p = new Spot();
       IsOver = !at.IsEmpty && GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y);
       // Going down, not being down: one click is one press.
       bool isDown = GetAsyncKeyState(main) < 0, isPressed = isDown && !wasDown, isLetGo = wasDown && !isDown; wasDown = isDown;
@@ -133,21 +172,24 @@ public static class Mic {
       if (isLetGo && isOnSpeaker) { isOnSpeaker = false; firstLook = tick + 1000000; nextLook = tick + 4000000; }
       if (tick >= firstLook) { firstLook = long.MaxValue; Tell(); }
       if (tick >= nextLook) { nextLook = long.MaxValue; Tell(); }
-      if (isPressed && IsOver) IsRest = false;
-      if (IsOver && (!was || p.X != x || p.Y != y)) { if (!was || tick - stirredAt > 5000000) { cameAt = tick; isSpent = false; } stirredAt = tick; x = p.X; y = p.Y; }
-      bool isDue = IsOver && !isSpent && tick - cameAt >= 500000;
-      if (isDue) isSpent = true;
-      // Gone without a click: it is heard on at once.
-      if (was && !IsOver && Held && IsRest) Tell();
-      if (!IsOver || button == null || Held || !(hover && !was || isDue || isPressed)) continue;
+      if (guard != null && !guard.IsAlive) guard = null;
+      bool isWanted = button != null && !Held && !isRefused && (IsOver || IsNear(at, all, of));
+      if (isWanted && guard == null) { guard = new Thread(Guard); guard.IsBackground = true; guard.Priority = ThreadPriority.Highest; guard.Start(); }
+      else if (!isWanted && IsGuarded) PostThreadMessage(guardId, 0x12, IntPtr.Zero, IntPtr.Zero);
+      // The second is for where Windows did not ask us.
+      if (button == null || Held || !(isHeldBack || isPressed && IsOver)) { if (isHeldBack) done.Set(); continue; }
       bool isMine = false;
       try {
         try { isMine = turn.WaitOne(0); } catch (AbandonedMutexException) { isMine = true; }
         // The reading may be over since the last look: the button would start it.
-        if (!isMine || button.Current.Name != ~Pause~) continue;
-        HasSlipped = false; Pressed = button; IsRest = !isPressed; PressedAt = HeldAt = DateTime.UtcNow; Held = true;
-        ((InvokePattern)button.GetCachedPattern(InvokePattern.Pattern)).Invoke(); Silence(60); Thread.Sleep(60);
-      } catch { Held = false; } finally { if (isMine) turn.ReleaseMutex(); }
+        string name = button.Current.Name; if (!isMine || name != ~Pause~) { Found = name; continue; }
+        HasSlipped = false; Pressed = button; PressedAt = HeldAt = DateTime.UtcNow; Held = true;
+        ((InvokePattern)button.GetCachedPattern(InvokePattern.Pattern)).Invoke(); Silence(60);
+        // Paused once the button says so: then the click may go on.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        if (isHeldBack) { while ((name = button.Current.Name) == ~Pause~ && watch.ElapsedMilliseconds < Longest) Thread.Sleep(4); Found = name; done.Set(); }
+        Thread.Sleep(Math.Max(0, 60 - (int)watch.ElapsedMilliseconds));
+      } catch { Held = false; } finally { if (isHeldBack) done.Set(); if (isMine) turn.ReleaseMutex(); }
       Console.Out.WriteLine(~!~); Console.Out.Flush();
     }
   }
@@ -339,7 +381,7 @@ function Get-Scene {
   if ($hasEar -and $scene.Pause) { [Ear]::Found($scene.Pause) }
   if ($hasEar) { [Ear]::SetIdle([string[]]@(foreach ($one in $scene.Others) { Get-Id $one })) }
   if ($hasEar -and $hasTape) {
-    if ($scene.Pause -and -not $scene.IsDialing -and $mic -ge 0) { [Mic]::Arm($scene.Pause, $all[$mic].Cached.BoundingRectangle, $root.Cached.BoundingRectangle, $window, (Get-Quiet)) } else { [Mic]::Rest() }
+    if ($scene.Pause -and -not $scene.IsDialing -and $mic -ge 0) { [Mic]::Arm($scene.Pause, $all[$mic].Cached.BoundingRectangle, $root.Cached.BoundingRectangle, $window) } else { [Mic]::Rest() }
   }
   $scene.Target = if ($seen) { $seen } elseif ($next) { $next } else { $last }
   $scene.Want = if ($wantSeen) { $wantSeen } elseif ($wantNext) { $wantNext } else { $scene.Last }
@@ -658,8 +700,6 @@ function Test-Held-Mic { return $hasEar -and [Mic]::Held }
 # Not where the microphone was pressed after the look this follows from.
 function Clear-Mic { if ($hasEar -and [Mic]::HeldAt -le $script:lookedAt) { [Mic]::Held = $false }; $script:wasBusy = $false }
 $script:wasBusy = $false
-# It was heard live as the mouse came to the microphone.
-$script:isHeldLive = $false
 # The tape holds the reply from its first word to its last.
 $script:isWhole = $false
 # The tape is known to lack something: joined midway, or the recorder stood still.
@@ -888,7 +928,6 @@ function Get-Found([bool]$isReplaying) {
   $inUse = $scene.IsBusy -or $scene.IsBlocked
   if ($inUse) {
     $script:isWaiting = $false
-    $script:isHeldLive = $false
     if ($isReplaying -and -not $script:wasInUse) { $script:at = [Tape]::Still(); $isReplaying = $false }
   }
   $script:wasInUse = $inUse
@@ -907,7 +946,7 @@ function Get-Found([bool]$isReplaying) {
     if (Test-Held-Mic) {
       # Its label may take a moment. Still reading after two seconds: let on.
       if (([DateTime]::UtcNow - [Mic]::HeldAt).TotalSeconds -gt 2) { Clear-Mic }
-      elseif (-not $isNew) { if (-not $held) { $script:at = [Tape]::Total; $held = 'paused'; $script:isHeldLive = -not $inUse }; return $held }
+      elseif (-not $isNew) { if (-not $held) { $script:at = [Tape]::Total; $held = 'paused' }; return $held }
     }
     if ($held -and (Get-Quiet) -and -not $isNew) { $script:tries = 0; Keep-Tape; [void](Set-Quiet); return Get-Held $held }
     # Let go on by the person with the app's own button while the lost part was read
@@ -956,17 +995,8 @@ function Get-Found([bool]$isReplaying) {
       # The app is paused: no need to keep it turned down, and a call may come.
       Set-Loud
       Set-AppPaused
-      if (-not $held) { $script:at = [Tape]::Total; $held = 'paused'; $script:isHeldLive = -not $inUse }
+      if (-not $held) { $script:at = [Tape]::Total; $held = 'paused' }
       $isFree = Test-Free $scene
-      # The mouse only rested there: heard on, as it was.
-      if ($isFree -and $script:isHeldLive -and [Mic]::IsRest -and -not [Mic]::IsOver -and -not $script:wasBusy -and $held -eq 'paused' -and $script:at -ge [Tape]::Total - 0.12) {
-        Clear-Mic
-        $script:isHeldLive = $false
-        $script:isWaiting = $false
-        Push-On $scene.Resume
-        $script:at = $null
-        return 'reading'
-      }
       if (-not $scene.CanLoad) { $script:wasBusy = $true }
       elseif ($isFree -and ($script:wasBusy -or (-not [Mic]::IsOver -and ([DateTime]::UtcNow - [Mic]::HeldAt).TotalSeconds -gt 0.7))) {
         # Where it cannot be turned down it stays paused, for a press to resume.
@@ -1356,7 +1386,7 @@ while ($null -ne ($line = [Room]::Next())) {
   if ($script:isKept) { $script:isKept = $false; [Console]::Out.WriteLine('!kept') }
   [Console]::Out.Flush()
   $id = [string]$script:from
-  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
+  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + $(if ($hasEar) { ' click=' + [Mic]::Waited + '/' + [Mic]::Found }) + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
   if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + $(if ($line -ne 'find') { ' by ' + [Room]::By }) + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
 }
 if ($hasTape) { [void][Tape]::Still(); if (Get-Quiet) { try { Stop-Unheard } catch { } }; [Tape]::Halt(); try { Set-Loud } catch { } }

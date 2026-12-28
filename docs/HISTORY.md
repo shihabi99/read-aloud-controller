@@ -53,6 +53,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   click, also while it is heard: nothing has to be read again, and Play goes on at once
   (81). The app's own button, pressed while a lost part is read again, puts nothing on the
   recording twice (82).
+- **0.24.4** The mouse on the microphone does nothing any more until it clicks (83). The click
+  itself waits a moment, until the reading is paused.
 
 ## Where one could go on
 

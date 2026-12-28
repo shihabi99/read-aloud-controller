@@ -9,7 +9,7 @@ controls the app's own "Read aloud", in Claude's own voice.
 - A paused reply goes on loading, and you can see when all of it is there
 - **Reload** loads a reply again if its sound came out wrong; your place stays. It works once the whole reply is loaded, not while it is still coming in: the app has no way to start a reading over
 - Save a reply as a sound file (it goes into Downloads)
-- It pauses as the mouse comes to rest on the microphone, waits while you use it, and goes on loading after it
+- It pauses as you click the microphone, waits while you use it, and goes on loading after it
 - Three sizes: hold **Size** and move the mouse up or down
 - **Ctrl + Shift + Space** plays and pauses from any program
 - **Ctrl + Shift + Alt + ←** and **→** go back and forward 10 seconds, also from any program
@@ -80,11 +80,14 @@ Open this folder in Claude Code and say what you want to change. Claude reads
 It starts a small helper in Windows PowerShell. The helper finds the app's own
 "Read aloud" buttons the way a screen reader does, and presses them for you. It
 keeps the sound of the reply so that you can go back in it, and turns the app's
-volume down while a paused reply goes on loading. It sends nothing to the internet.
+volume down while a paused reply goes on loading. While a reply is being read and the
+mouse is near the microphone, it has Windows ask it before a click is handed on: a click
+on the microphone waits until the reading is paused, a quarter of a second at the most.
+It sends nothing to the internet.
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.24.3. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Version 0.24.4. What changed in each version is in `docs/HISTORY.md`. Made with Claude
 Code. This is not a product of Anthropic, and not supported by them.
 
 ## License

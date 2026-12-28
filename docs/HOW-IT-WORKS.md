@@ -79,9 +79,13 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
   list, spoken rows, and work or thoughts without a word (`:grp:`). `Get-Above` walks up
   over these. When the person writes, the buttons move into the reply's row as new ones.
 - **The microphone**: starting it ends a reading, unless that is paused at that moment,
-  and it starts as the mouse goes down. So the helper pauses before that, as the pointer
-  gets there; while the app is heard, once it has been there for 50 ms, and again where it
-  stirs after lying still. With a key, or a click quicker than that, the app may be first: then the press meets "Read
+  and it starts as the mouse goes down. So the click has to wait until the helper has
+  paused it: `Mic.Guard` has Windows ask it before a click is handed on (a low-level mouse
+  hook, `WH_MOUSE_LL`), and `Mic.Hold` answers once the button says "Resume", or after
+  250 ms. Windows itself waits that long, so no click is taken away or made up. The hook is
+  there only while a reply is being read and the pointer is within 200 pixels of the
+  microphone. The log has it as `click=<ms waited>/<what the button said then>`. With a key
+  or a finger Windows does not ask, and the app may be first: then the press meets "Read
   aloud" and starts the reply again (`Set-Slipped`). Windows may not tell of a name that
   stood for some 30 ms only, and tells of one start twice: so any start within two
   seconds of our press counts as that press, until the reading has gone on. The button is
@@ -144,5 +148,7 @@ pressed), the answer, and then: `load` as above,
 nothing is being read, `quiet` the app is turned down, `failed`, `tries`, `partial` the
 beginning or a piece is missing, `anew` it is being loaded again, `starts` how often a recording
 was begun (twice for one reply: its beginning was thrown away), `first` after how many ms its
-first sound came (-1: none yet; more than 1500 after a start: look whether something is missing), `of` the reply on the recording, `key` Ctrl+Shift+Space is
+first sound came (-1: none yet; more than 1500 after a start: look whether something is missing), `click` how
+many ms the last click on the microphone waited, and what the app's button said then
+("Resume": paused; 250 ms or more: not in time; `0/-`: none yet), `of` the reply on the recording, `key` Ctrl+Shift+Space is
 ours, `last` the newest reply. `find` is only the player looking, not a press.
