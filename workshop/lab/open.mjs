@@ -17,6 +17,14 @@ const EVEN = `
   public static string Even() { var all = new List<string>(); byte[] x = Part(0, int.MaxValue); for (int at = 0; at + 4800 <= x.Length; at += 4800) { int top = 0; for (int i = 0; i < 4800; i += 2) top = Math.Max(top, Math.Abs((int)BitConverter.ToInt16(x, at + i))); all.Add(top.ToString()); } return string.Join(~ ~, all.ToArray()); }`
 const MOUSE = `public static class Mouse {
   public static volatile bool IsOverIt, IsDown, IsOnSpeaker; public static volatile int Gap; public static volatile bool IsInGap; public static volatile int X;
+  // As Windows asks before it hands on a click there. On a screen with another scale than
+  // the main one it tells the place in the main one's: here 125 to 100 percent.
+  public static void Ask() {
+    var all = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static; var on = typeof(Mic).GetMethod(~OnMouse~, all); if (on == null || !(bool)typeof(Mic).GetField(~IsGuarded~).GetValue(null)) return;
+    var real = Mic.Real((Rect)typeof(Mic).GetField(~place~, all).GetValue(null), (Rect)typeof(Mic).GetField(~whole~, all).GetValue(null), (IntPtr)typeof(Mic).GetField(~window~, all).GetValue(null));
+    IntPtr at = Marshal.AllocHGlobal(32); for (int i = 0; i < 32; i += 4) Marshal.WriteInt32(at, i, 0); Marshal.WriteInt32(at, 0, (int)((real.X + real.Width / 2) * 0.8)); Marshal.WriteInt32(at, 4, (int)((real.Y + real.Height / 2) * 0.8));
+    try { on.Invoke(null, new object[] { 0, new IntPtr(0x201), at }); } finally { Marshal.FreeHGlobal(at); }
+  }
   static void Later(int ms, int hold, bool isPress) { var t = new Thread(() => { Thread.Sleep(ms); IsOverIt = true; if (isPress) IsDown = true; Thread.Sleep(hold); IsDown = false; if (!isPress) IsOverIt = false; }); t.IsBackground = true; t.Start(); }
   public static void PressIn(int ms) { Later(ms, 120, true); }
   public static void BrushIn(int ms) { Later(ms, 150, false); }
@@ -34,6 +42,8 @@ const make = (isBroken, late, slow, lost) => {
   let all = scriptOf(tape, APP)
   all = swap(all, 'public static class Mic {', MOUSE + 'public static class Mic {')
   all = swap(all, 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && (p = new Spot { X = Mouse.X }).X == p.X && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
+  // 0.24.4 went by the place Windows tells with a click.
+  if (all.includes('GetForegroundWindow() == of && Real(at, all, of).Contains(p.X, p.Y)')) all = swap(all, 'GetForegroundWindow() == of && Real(at, all, of).Contains(p.X, p.Y)', 'Mouse.IsOverIt && Real(at, all, of).Contains(p.X, p.Y)')
   all = swap(all, 'GetAsyncKeyState(main) < 0', 'Mouse.IsDown')
   // What the app does between our look at its button and our press of it: the press
   // waits until the app has ended the reading, and `Gap` ms more.
@@ -138,7 +148,7 @@ export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = fal
      *  holds it back, and what is not paused by then is ended. Whether it was paused. */
     mic: async () => {
       const n = page.said.length
-      await lab('[Mouse]::IsOverIt = $true; if ([Mic].GetMethod("Hold") -and [Mic]::IsGuarded) { [Mic]::Hold() }'.replaceAll('"', "'"))
+      await lab('[Mouse]::IsOverIt = $true; [Mouse]::Ask()')
       const isPaused = /^Pause/.test(me.clicks(n).at(-1) ?? '')
       if (!isPaused) page.tell('stop')
       page.tell('mic busy'); await me.mouse(true, true); await wait(90); await me.mouse(true, false)

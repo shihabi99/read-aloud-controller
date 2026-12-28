@@ -107,12 +107,17 @@ public static class Mic {
     } catch { isRefused = true; } finally { IsGuarded = false; if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); }
   }
   static IntPtr OnMouse(int code, IntPtr what, IntPtr with) {
-    try { if (code >= 0 && what.ToInt32() == 0x201 && IsHere((Spot)Marshal.PtrToStructure(with, typeof(Spot)))) Hold(); } catch { }
+    try { if (code >= 0 && what.ToInt32() == 0x201 && IsHere()) Hold(); } catch { }
     return CallNextHookEx(IntPtr.Zero, code, what, with);
   }
-  static bool IsHere(Spot p) {
+  static bool IsHere() {
     Rect at, all; IntPtr of; lock (gate) { if (pause == null) return false; at = place; all = whole; of = window; }
-    return !Held && GetForegroundWindow() == of && Real(at, all, of).Contains(p.X, p.Y);
+    return !Held && IsThere(at, all, of);
+  }
+  // Goes by the pointer itself: the place that Windows tells with a click is in the
+  // scale of the main screen, also where the app stands on one with another.
+  static bool IsThere(Rect at, Rect all, IntPtr of) {
+    Spot p; return !at.IsEmpty && GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y);
   }
   // Until the app is paused.
   public static void Hold() {
@@ -161,8 +166,7 @@ public static class Mic {
       asked.WaitOne(button == null && !Held && GetForegroundWindow() != app ? 150 : 20);
       bool isHeldBack = isAsked; isAsked = false;
       if (isHeldBack) lock (gate) button = pause;
-      Spot p = new Spot();
-      IsOver = !at.IsEmpty && GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y);
+      IsOver = IsThere(at, all, of);
       // Going down, not being down: one click is one press.
       bool isDown = GetAsyncKeyState(main) < 0, isPressed = isDown && !wasDown, isLetGo = wasDown && !isDown; wasDown = isDown;
       // Asked twice: at first the app may only say roughly what lies there.

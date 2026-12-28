@@ -55,6 +55,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   recording twice (82).
 - **0.24.4** The mouse on the microphone does nothing any more until it clicks (83). The click
   itself waits a moment, until the reading is paused.
+- **0.24.5** That works also where the app stands on a screen with another scale (125 %) than
+  the main one: 0.24.4 let every click through there (84).
 
 ## Where one could go on
 

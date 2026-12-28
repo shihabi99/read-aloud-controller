@@ -82,7 +82,9 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
   and it starts as the mouse goes down. So the click has to wait until the helper has
   paused it: `Mic.Guard` has Windows ask it before a click is handed on (a low-level mouse
   hook, `WH_MOUSE_LL`), and `Mic.Hold` answers once the button says "Resume", or after
-  250 ms. Windows itself waits that long, so no click is taken away or made up. The hook is
+  250 ms. Windows itself waits that long, so no click is taken away or made up.
+  The place Windows tells with the click is of no use: it is in the scale of the main
+  screen, whatever the thread says it can do. `GetCursorPos` is right there too. The hook is
   there only while a reply is being read and the pointer is within 200 pixels of the
   microphone. The log has it as `click=<ms waited>/<what the button said then>`. With a key
   or a finger Windows does not ask, and the app may be first: then the press meets "Read
