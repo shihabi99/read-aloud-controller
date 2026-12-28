@@ -67,18 +67,39 @@ public static class Hush {
   static float Level(IVolume v) { float x; v.GetMasterVolume(out x); return x; }
   static bool IsLow(float x) { return x > 0 && x <= Edge; }
   // Each session by its own measure: they may differ, on two devices say.
-  public static bool Down() {
+  public static bool Down() { lock (gate) {
     if (!Take()) return false; Guid why = Guid.Empty; bool any = IsDown;
     foreach (var v in Volumes()) try { float x = Level(v); if (x <= 0) continue; if (!IsLow(x)) v.SetMasterVolume(x * Low, ref why); any = true; } catch { }
     if (any) { Tape.Gain = 1 / Low; IsDown = true; } else Leave();
     return any;
-  }
+  } }
   // Also turns up what a killed helper left low: looked for every few seconds.
-  public static void Up() {
+  public static void Up() { lock (gate) {
     Tape.Gain = 1; if (!IsDown && (DateTime.UtcNow - lookedAt).TotalSeconds < 3 || !Take()) return;
     lookedAt = DateTime.UtcNow; Guid why = Guid.Empty;
     foreach (var v in Volumes()) try { float x = Level(v); if (IsLow(x)) v.SetMasterVolume(Math.Min(1, x / Low), ref why); } catch { }
     IsDown = false; Leave();
+  } }
+  // Where the app was closed, or its headset went, while it was turned down, there is
+  // nothing to turn up: Windows remembers that volume, and gives it to the app's next
+  // sound there. So as a reading begins such a sound is looked for often, until the voice
+  // is heard. The person's own volume is never as low as ours: it is left alone.
+  static readonly object gate = new object(); static Thread watcher; static DateTime since;
+  public static void Watch() {
+    lock (gate) {
+      since = DateTime.UtcNow; if (watcher != null) return;
+      watcher = new Thread(Look); watcher.IsBackground = true; watcher.SetApartmentState(ApartmentState.MTA); watcher.Start();
+    }
+  }
+  static void Look() {
+    for (;;) {
+      lock (gate) {
+        double gone = (DateTime.UtcNow - since).TotalSeconds; if (gone > 10 || gone > 1 && Tape.LoudAgo < 0.3) { watcher = null; return; }
+        Guid why = Guid.Empty;
+        if (!IsDown) try { foreach (var v in Volumes()) { float x = Level(v); if (IsLow(x) && Take()) v.SetMasterVolume(Math.Min(1, x / Low), ref why); } } catch { } finally { Leave(); }
+      }
+      Thread.Sleep(40);
+    }
   }
   public static bool WasLeft() {
     if (IsDown || !Take()) return false; bool any = false;
@@ -109,7 +130,7 @@ public static class Tape {
   static bool IsMutedNow() { if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref muteAt)) { isMuted = true; Interlocked.Exchange(ref muteAt, long.MaxValue); } return isMuted; }
   // Off for the length of a pause; Wake, as the app reads on, loses no word.
   static volatile bool isAsleep; public static void Sleep() { Halt(); isAsleep = true; }
-  public static void Wake() { Unmute(); if (isAsleep) Record(source); }
+  public static void Wake() { Unmute(); if (isAsleep) Record(source); Hush.Watch(); }
   // How long nothing but silence came in, in seconds.
   public static double Silence { get { lock (gate) { var r = next ?? main; return (double)(r.written - r.loudAt) / Second; } } }
   // When the app was last heard, whether that was kept or not.
@@ -136,7 +157,7 @@ public static class Tape {
   // For the log: how often a recording was begun, and after how many ms the first sound
   // of the last one came (-1: none yet).
   public static int Starts; static long beganAt, firstAt; public static long First { get { lock (gate) return firstAt == 0 ? -1 : (firstAt - beganAt) / 10000; } }
-  public static void Begin(DateTime at) { Interlocked.Exchange(ref oldUntil, at == DateTime.MinValue ? 0 : at.AddMilliseconds(300).Ticks); Clear(); lock (gate) { Starts++; beganAt = DateTime.UtcNow.Ticks; firstAt = 0; } }
+  public static void Begin(DateTime at) { Interlocked.Exchange(ref oldUntil, at == DateTime.MinValue ? 0 : at.AddMilliseconds(300).Ticks); Clear(); lock (gate) { Starts++; beganAt = DateTime.UtcNow.Ticks; firstAt = 0; } Hush.Watch(); }
   static bool IsOld(bool isLoud, int length) {
     if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref oldUntil)) { calm = 0; return false; }
     calm = isLoud ? 0 : calm + length; if (calm > Second * 3 / 50) Interlocked.Exchange(ref oldUntil, 0);
