@@ -78,7 +78,13 @@ public static class Mic {
   // The button we pressed last, and when. The app may end the reading in between: then
   // the button says Read aloud by the time our press arrives, and that starts it anew.
   public static AutomationElement Pressed; public static DateTime PressedAt; public static volatile bool HasSlipped;
-  // Hover does while the app reads unheard; else only the button going down.
+  // The app starts its microphone as the mouse goes down, and ends a reading that is
+  // not paused by then: our press at that moment is mostly too late. So it is made as
+  // the mouse gets there; while the app is heard, once it has been there for a moment,
+  // for one that only passes over is not to be heard. One that lies there is no sign
+  // either, until it stirs.
+  // IsRest: held by such a mouse, and not clicked so far.
+  public static volatile bool IsRest;
   public static void Arm(AutomationElement button, Rect at, Rect all, IntPtr of, bool hover) {
     lock (gate) { pause = button; place = at; whole = all; window = of; onHover = hover; }
     if (eye != null) return;
@@ -112,27 +118,34 @@ public static class Mic {
   static void Look() {
     try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
     int main = GetSystemMetrics(23) != 0 ? 2 : 1;
+    long cameAt = 0, stirredAt = 0; bool isSpent = false; int x = 0, y = 0;
     for (;;) {
       AutomationElement button; Rect at, all; IntPtr of; bool hover; lock (gate) { button = pause; at = place; all = whole; of = window; hover = onHover; }
       Thread.Sleep(button == null && !Held && GetForegroundWindow() != app ? 150 : 20);
-      Spot p; bool was = IsOver;
+      Spot p = new Spot(); bool was = IsOver;
       IsOver = !at.IsEmpty && GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y);
       // Going down, not being down: one click is one press.
       bool isDown = GetAsyncKeyState(main) < 0, isPressed = isDown && !wasDown, isLetGo = wasDown && !isDown; wasDown = isDown;
       // Asked twice: at first the app may only say roughly what lies there.
-      if (isPressed) isOnSpeaker = IsOnSpeaker();
+      if (isPressed) isOnSpeaker = !IsOver && IsOnSpeaker();
       else if (isLetGo && !isOnSpeaker) isOnSpeaker = IsOnSpeaker();
       long tick = DateTime.UtcNow.Ticks;
       if (isLetGo && isOnSpeaker) { isOnSpeaker = false; firstLook = tick + 1000000; nextLook = tick + 4000000; }
       if (tick >= firstLook) { firstLook = long.MaxValue; Tell(); }
       if (tick >= nextLook) { nextLook = long.MaxValue; Tell(); }
-      if (!IsOver || button == null || Held || !(hover && !was || isPressed)) continue;
+      if (isPressed && IsOver) IsRest = false;
+      if (IsOver && (!was || p.X != x || p.Y != y)) { if (!was || tick - stirredAt > 5000000) { cameAt = tick; isSpent = false; } stirredAt = tick; x = p.X; y = p.Y; }
+      bool isDue = IsOver && !isSpent && tick - cameAt >= 500000;
+      if (isDue) isSpent = true;
+      // Gone without a click: it is heard on at once.
+      if (was && !IsOver && Held && IsRest) Tell();
+      if (!IsOver || button == null || Held || !(hover && !was || isDue || isPressed)) continue;
       bool isMine = false;
       try {
         try { isMine = turn.WaitOne(0); } catch (AbandonedMutexException) { isMine = true; }
         // The reading may be over since the last look: the button would start it.
         if (!isMine || button.Current.Name != ~Pause~) continue;
-        HasSlipped = false; Pressed = button; PressedAt = HeldAt = DateTime.UtcNow; Held = true;
+        HasSlipped = false; Pressed = button; IsRest = !isPressed; PressedAt = HeldAt = DateTime.UtcNow; Held = true;
         ((InvokePattern)button.GetCachedPattern(InvokePattern.Pattern)).Invoke(); Silence(60); Thread.Sleep(60);
       } catch { Held = false; } finally { if (isMine) turn.ReleaseMutex(); }
       Console.Out.WriteLine(~!~); Console.Out.Flush();
@@ -645,6 +658,8 @@ function Test-Held-Mic { return $hasEar -and [Mic]::Held }
 # Not where the microphone was pressed after the look this follows from.
 function Clear-Mic { if ($hasEar -and [Mic]::HeldAt -le $script:lookedAt) { [Mic]::Held = $false }; $script:wasBusy = $false }
 $script:wasBusy = $false
+# It was heard live as the mouse came to the microphone.
+$script:isHeldLive = $false
 # The tape holds the reply from its first word to its last.
 $script:isWhole = $false
 # The tape is known to lack something: joined midway, or the recorder stood still.
@@ -873,6 +888,7 @@ function Get-Found([bool]$isReplaying) {
   $inUse = $scene.IsBusy -or $scene.IsBlocked
   if ($inUse) {
     $script:isWaiting = $false
+    $script:isHeldLive = $false
     if ($isReplaying -and -not $script:wasInUse) { $script:at = [Tape]::Still(); $isReplaying = $false }
   }
   $script:wasInUse = $inUse
@@ -891,9 +907,12 @@ function Get-Found([bool]$isReplaying) {
     if (Test-Held-Mic) {
       # Its label may take a moment. Still reading after two seconds: let on.
       if (([DateTime]::UtcNow - [Mic]::HeldAt).TotalSeconds -gt 2) { Clear-Mic }
-      elseif (-not $isNew) { if (-not $held) { $script:at = [Tape]::Total; $held = 'paused' }; return $held }
+      elseif (-not $isNew) { if (-not $held) { $script:at = [Tape]::Total; $held = 'paused'; $script:isHeldLive = -not $inUse }; return $held }
     }
     if ($held -and (Get-Quiet) -and -not $isNew) { $script:tries = 0; Keep-Tape; [void](Set-Quiet); return Get-Held $held }
+    # Let go on by the person with the app's own button while the lost part was read
+    # again: what was read of it is the recording now, or a part would be on it twice.
+    if (-not $isNew -and -not $script:isAnew -and $hasTape -and [Tape]::IsAgain) { [void][Tape]::Take(0) }
     # Let go on by the person while it was loaded anew: from here on it is that one.
     if ($script:isAnew) { $isNew = $true }
     # The person started a reply, or let it go on, with the app's own button.
@@ -937,8 +956,17 @@ function Get-Found([bool]$isReplaying) {
       # The app is paused: no need to keep it turned down, and a call may come.
       Set-Loud
       Set-AppPaused
-      if (-not $held) { $script:at = [Tape]::Total; $held = 'paused' }
+      if (-not $held) { $script:at = [Tape]::Total; $held = 'paused'; $script:isHeldLive = -not $inUse }
       $isFree = Test-Free $scene
+      # The mouse only rested there: heard on, as it was.
+      if ($isFree -and $script:isHeldLive -and [Mic]::IsRest -and -not [Mic]::IsOver -and -not $script:wasBusy -and $held -eq 'paused' -and $script:at -ge [Tape]::Total - 0.12) {
+        Clear-Mic
+        $script:isHeldLive = $false
+        $script:isWaiting = $false
+        Push-On $scene.Resume
+        $script:at = $null
+        return 'reading'
+      }
       if (-not $scene.CanLoad) { $script:wasBusy = $true }
       elseif ($isFree -and ($script:wasBusy -or (-not [Mic]::IsOver -and ([DateTime]::UtcNow - [Mic]::HeldAt).TotalSeconds -gt 0.7))) {
         # Where it cannot be turned down it stays paused, for a press to resume.

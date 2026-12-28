@@ -49,6 +49,10 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.1** Reload waits again until all of a reply is loaded. The rest of 0.24.0 stays.
 - **0.24.2** The microphone pressed while a reply is read live does not start it from zero any
   more (78). Play pressed just after the microphone counts, and goes on by itself (79).
+- **0.24.3** The reading is paused as the mouse comes to rest on the microphone, before the
+  click, also while it is heard: nothing has to be read again, and Play goes on at once
+  (81). The app's own button, pressed while a lost part is read again, puts nothing on the
+  recording twice (82).
 
 ## Where one could go on
 

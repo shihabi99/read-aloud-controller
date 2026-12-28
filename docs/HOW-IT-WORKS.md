@@ -78,9 +78,10 @@ in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
   until the person writes again. Between the reply and its buttons there may be a task
   list, spoken rows, and work or thoughts without a word (`:grp:`). `Get-Above` walks up
   over these. When the person writes, the buttons move into the reply's row as new ones.
-- **The microphone**: starting it ends a reading, unless that is paused at that moment.
-  So the helper pauses just before the click, as the pointer gets there; while the app is
-  heard, only as the mouse goes down. The app may be quicker: then the press meets "Read
+- **The microphone**: starting it ends a reading, unless that is paused at that moment,
+  and it starts as the mouse goes down. So the helper pauses before that, as the pointer
+  gets there; while the app is heard, once it has been there for 50 ms, and again where it
+  stirs after lying still. With a key, or a click quicker than that, the app may be first: then the press meets "Read
   aloud" and starts the reply again (`Set-Slipped`). Windows may not tell of a name that
   stood for some 30 ms only, and tells of one start twice: so any start within two
   seconds of our press counts as that press, until the reading has gone on. The button is

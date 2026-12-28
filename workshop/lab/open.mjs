@@ -16,7 +16,7 @@ const EVEN = `
   // How loud each tenth of a second is: the stand-in's voice never changes.
   public static string Even() { var all = new List<string>(); byte[] x = Part(0, int.MaxValue); for (int at = 0; at + 4800 <= x.Length; at += 4800) { int top = 0; for (int i = 0; i < 4800; i += 2) top = Math.Max(top, Math.Abs((int)BitConverter.ToInt16(x, at + i))); all.Add(top.ToString()); } return string.Join(~ ~, all.ToArray()); }`
 const MOUSE = `public static class Mouse {
-  public static volatile bool IsOverIt, IsDown, IsOnSpeaker; public static volatile int Gap; public static volatile bool IsInGap;
+  public static volatile bool IsOverIt, IsDown, IsOnSpeaker; public static volatile int Gap; public static volatile bool IsInGap; public static volatile int X;
   static void Later(int ms, int hold, bool isPress) { var t = new Thread(() => { Thread.Sleep(ms); IsOverIt = true; if (isPress) IsDown = true; Thread.Sleep(hold); IsDown = false; if (!isPress) IsOverIt = false; }); t.IsBackground = true; t.Start(); }
   public static void PressIn(int ms) { Later(ms, 120, true); }
   public static void BrushIn(int ms) { Later(ms, 150, false); }
@@ -33,7 +33,7 @@ const make = (isBroken, late, slow, lost) => {
   if (isBroken) tape = swap(tape, 'public static class Tape {', 'public static class Tape { broken')
   let all = scriptOf(tape, APP)
   all = swap(all, 'public static class Mic {', MOUSE + 'public static class Mic {')
-  all = swap(all, 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
+  all = swap(all, 'GetForegroundWindow() == of && GetCursorPos(out p) && Real(at, all, of).Contains(p.X, p.Y)', '(GetCursorPos(out p) || true) && (p = new Spot { X = Mouse.X }).X == p.X && Mouse.IsOverIt && !Real(at, all, of).IsEmpty')
   all = swap(all, 'GetAsyncKeyState(main) < 0', 'Mouse.IsDown')
   // What the app does between our look at its button and our press of it: the press
   // waits until the app has ended the reading, and `Gap` ms more.

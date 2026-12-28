@@ -33,7 +33,8 @@ const NOT_YET = 'It is still loading. You can reload it once all of it is loaded
 const KEPT = 'It could not be loaded again. The sound from before is still here.'
 const STILL_LOADING =
   'The microphone is holding up the rest of this reply. It goes on loading once the microphone is off.'
-const IN_A_MOMENT = 'The rest is on its way. It goes on by itself in a moment.'
+const IN_A_MOMENT =
+  'The rest is on its way, and it goes on by itself. Where the microphone cut the reply off, this can take as long as you have listened so far.'
 
 let helper: Promise<Child> | null = null
 let running: Child | null = null
