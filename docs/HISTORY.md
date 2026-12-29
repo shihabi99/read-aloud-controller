@@ -71,6 +71,9 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.9** Again only the number, to see whether it comes by itself with auto-update on. What
   0.24.8 showed: the two commands in a terminal, and opening the app again, are enough. It
   did come by itself, eight minutes after the app was opened.
+- **0.24.10** The page stays where it is, whatever the player presses: stop and start on the
+  player no longer take one to the message being read (91). Right after turning the wheel too,
+  and while Claude writes. Seen on a page of our own in a real browser.
 
 ## Where one could go on
 

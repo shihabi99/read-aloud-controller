@@ -64,6 +64,10 @@ place that can show it:
 
 A new test file also needs its line in the list at the top of `check.mjs`.
 
+`jump.mjs` sees on a page in a real browser whether the page stays where it is at a press. It
+opens a window of Edge far off the screen, half a minute long, so the check does not run it.
+Run it after a change to the class `Place`: `node jump.mjs <mod folder>`.
+
 `helper/keys.mjs` tries the shortcuts on a stand-in for Windows; `keys.mjs` tries
 Ctrl+Shift+Space with the real keyboard. It takes the keyboard for a
 moment, so the check never runs it: only by hand, when nobody types.

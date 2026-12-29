@@ -74,6 +74,19 @@ cannot. A line `!` comes unasked when a button changed.
   and rightly a moment later.
 - Rows far out of view are not in the page. While Claude works, the newest reply has no
   buttons at all.
+- **A press moves the page** (seen on a page of our own in Edge, which is built on the same
+  browser as the app): a button that is pressed through UI Automation gets the keyboard's
+  focus first, and the page scrolls to what gets it, unless it had it already. So all presses
+  go through `Push-Button`, or `Mic` for the microphone, and both note the place before and put
+  it back after (class `Place`). Both reach the page within 2 ms, so mostly nothing is seen;
+  now and then it stands elsewhere for one picture.
+  - Windows is told up to 0.4 s late where a page stands that was just scrolled. Asked what
+    lies under the pointer, the browser tells it within 20 ms. So that is asked first, where the
+    pointer is over the app. Not for the microphone, where each moment counts.
+  - Windows counts the place in percent of a page that may grow meanwhile: it is reckoned
+    back into the distance from the top.
+  - The focus stays on the button, as before: after a press it is no longer in the message
+    box, unless the app itself puts it back (not looked at).
 - **Whose button it is**: a row's id is `_r_nmu_<reply>›<reply>:<part>`.
   - The sign between is `›` (U+203A). PowerShell prints it as `>`: do not trust a
     recording for such signs, print their numbers.

@@ -27,12 +27,20 @@
 //   more <id:part>  the newest reply goes on after a notice, under the same name
 //   talk on|off      a call beside the conversation: only the microphone's place changes
 //   voice on|off     the voice sounds with no reply being read (Claude in a call)
+//   scroll <y>       the replies lie in a part that scrolls, now at that place, and the person
+//                    has clicked elsewhere. A press by the helper then does as in the app: the
+//                    button is chosen, and the page goes to it, unless it was chosen already
+//   place            prints where that part stands
 //   low              keeps the volume Windows remembers for this program; else it
 //                    starts at full volume, whatever an ended test left behind
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Threading; using System.Windows; using System.Windows.Automation; using System.Windows.Automation.Peers; using System.Windows.Controls; using System.Windows.Interop; using System.Windows.Threading;
 // A part of the page with a class name, as a web page has them.
 public class Part : UserControl { public string Class = ""; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
   class Peer : UserControlAutomationPeer { public Peer(Part of) : base(of) { } protected override string GetClassNameCore() { return ((Part)Owner).Class; } } }
+// Pressed from outside, a button of a web page is chosen first, and that brings it into view.
+public class Speaker : Button { public static Speaker Chosen; public static bool IsWeb; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+  class Peer : ButtonAutomationPeer, System.Windows.Automation.Provider.IInvokeProvider { public Peer(Speaker of) : base(of) { }
+    void System.Windows.Automation.Provider.IInvokeProvider.Invoke() { var b = (Speaker)Owner; if (IsWeb && Chosen != b) { Chosen = b; b.BringIntoView(); } b.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(b.OnClick)); } } }
 public static class PageLab {
   [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr h, int device, IntPtr format, IntPtr tick, IntPtr with, int flags);
   [DllImport("winmm.dll")] static extern int waveOutPrepareHeader(IntPtr h, IntPtr head, int size);
@@ -61,16 +69,16 @@ public static class PageLab {
       waveOutPrepareHeader(h, head, 48); waveOutWrite(h, head, 48); slot = (slot + 1) % Count;
     }
   }
-  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
+  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static ScrollViewer view; static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
   static void Tell(string what) { Console.WriteLine(((long)(DateTime.UtcNow - began).TotalMilliseconds) + " " + what); Console.Out.Flush(); }
   static UserControl Row(string id) {
-    var b = new Button { Content = "Read aloud", Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); };
+    var b = new Speaker { Content = "Read aloud", Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); };
     var line = new StackPanel(); line.Children.Add(new Button { Content = "Copy", Height = 20 }); line.Children.Add(b); speakers.Add(new KeyValuePair<string, Button>(id, b));
     var inner = new UserControl { Content = line }; var middle = new UserControl { Content = inner }; var row = new UserControl { Content = middle }; AutomationProperties.SetAutomationId(row, "epitaxy-row-" + id); return row;
   }
   static Part Of(string style, string id, params UIElement[] inside) { var s = new StackPanel(); foreach (var one in inside) s.Children.Add(one); var p = new Part { Class = style, Content = s }; if (id != null) AutomationProperties.SetAutomationId(p, id); return p; }
   static int own = 100; static string tail; static Part strip, below, tailRow;
-  static Part Buttons(string id, string label) { var b = new Button { Content = label, Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); }; speakers.Add(new KeyValuePair<string, Button>(id, b)); return Of("cds-message-actions", null, new Button { Content = "Copy", Height = 20 }, b); }
+  static Part Buttons(string id, string label) { var b = new Speaker { Content = label, Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); }; speakers.Add(new KeyValuePair<string, Button>(id, b)); return Of("cds-message-actions", null, new Button { Content = "Copy", Height = 20 }, b); }
   static Part Words() { return Of("", null, new TextBlock { Text = "words", Height = 60 }); }
   static string Forget(string id) { string label = "Read aloud"; for (int i = speakers.Count - 1; i >= 0; i--) if (speakers[i].Key == id) { label = (string)speakers[i].Value.Content; speakers.RemoveAt(i); } return label; }
   static string Name(string id) { return "_r_nmu_" + id.Split(':')[0] + "\u203A" + (id.Contains(":") ? id : id + ":t65537"); }
@@ -102,6 +110,11 @@ public static class PageLab {
     if (p[0] == "call") { if (p[1] == "on") { isTone = false; isCut = true; } foreach (var one in speakers) one.Value.Content = p[1] == "on" ? "Read aloud: End the voice session to continue" : "Read aloud"; }
     if (p[0] == "talk") { mic.Content = p[1] == "on" ? "Turn off microphone" : "Dictate"; endCall.Visibility = p[1] == "on" ? Visibility.Visible : Visibility.Collapsed; }
     if (p[0] == "voice") { Interlocked.Exchange(ref soundAt, 0); isTone = p[1] == "on"; }
+    if (p[0] == "scroll") {
+      if (view == null) { var all = (StackPanel)page.Parent; all.Children.Remove(page); view = new ScrollViewer { Height = 200, Content = new StackPanel { Children = { page, new Border { Height = 3000 } } } }; all.Children.Insert(0, view); view.UpdateLayout(); }
+      Speaker.IsWeb = true; Speaker.Chosen = null; view.ScrollToVerticalOffset(int.Parse(p[1])); view.UpdateLayout();
+    }
+    if (p[0] == "place") { view.UpdateLayout(); Tell("place " + Math.Round(view.VerticalOffset)); }
     if (p[0] == "low") isLow = true;
     if (p[0] == "tail") Tail(p[1]); if (p[0] == "write") Write(); if (p[0] == "far" && tail != null) { if (p[1] == "on") page.Children.Remove(tailRow); else if (page.Children.IndexOf(tailRow) < 0) page.Children.Insert(page.Children.IndexOf(below), tailRow); }
     if (p[0] == "aside") { string id = "aside:" + p[1]; page.Children.Insert(below == null || tail == null ? page.Children.Count : page.Children.IndexOf(below), Of("relative rounded-lg", null, Of("group/message-row relative flex", "_r_nmu_" + id, Words(), Buttons(id, "Read aloud")))); }

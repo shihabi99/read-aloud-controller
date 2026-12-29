@@ -7,7 +7,7 @@ or save a reply as a sound file.
 ![The player: a picture of the sound with the current and the total time, and buttons for Reload, Save, Speed, back 10 seconds, pause, forward 10 seconds, New reply and Size](docs/pictures/player.png)
 
 - **Works on:** Windows, with the Claude desktop app in English. It does not work on a Mac.
-- **Version 0.24.9**, made and tried with Claude Code 2.1.358.
+- **Version 0.24.10**, made and tried with Claude Code 2.1.358.
 - **This is an early version.** So far it has been tried on one computer. An update of the
   Claude app can stop it working until the player is updated too. If something goes wrong,
   please [report it](#report-a-problem).

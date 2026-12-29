@@ -62,6 +62,63 @@ ${TAPE_SOURCE}
 $hasEar = $true
 try { Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition (@'
 using System; using System.Threading; using System.Windows; using System.Windows.Automation; using System.Runtime.InteropServices;
+// Where the page stands. A button of the app that is pressed from outside is chosen
+// first, and the page goes to what is chosen, unless it was so already: a click on the
+// player takes that away. So the place is noted before each press, and put back right
+// after it. Both reach the page one after the other, mostly before it is drawn again.
+public class Place {
+  static readonly object gate = new object(); static string known; static ScrollPattern part;
+  ScrollPattern of; double at, size;
+  [DllImport(~user32.dll~)] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr how);
+  [DllImport(~user32.dll~)] static extern bool GetCursorPos(out Mic.Spot at);
+  [DllImport(~user32.dll~)] static extern IntPtr WindowFromPoint(Mic.Spot at);
+  [DllImport(~user32.dll~)] static extern uint GetWindowThreadProcessId(IntPtr h, out uint of);
+  // Windows is told up to 0.4 s late where a page stands that was just scrolled. The app
+  // tells it at once (20 ms) where it is asked what lies under the pointer.
+  static void Freshen(AutomationElement button) {
+    IntPtr was = IntPtr.Zero; try { was = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    try {
+      Mic.Spot p; uint of; if (!GetCursorPos(out p)) return;
+      GetWindowThreadProcessId(WindowFromPoint(p), out of); if (of != button.Current.ProcessId) return;
+      AutomationElement.FromPoint(new Point(p.X, p.Y)); Thread.Sleep(30);
+    } catch { } finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
+  }
+  // The part of the page that scrolls, above a button; looked for once for each button.
+  public static ScrollPattern Above(AutomationElement button) {
+    lock (gate) {
+      string id = string.Join(~.~, Array.ConvertAll(button.GetRuntimeId(), n => n.ToString())); if (id == known) return part;
+      var up = button;
+      for (int i = 0; i < 40 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) {
+        object one; if (!up.TryGetCurrentPattern(ScrollPattern.Pattern, out one) || !((ScrollPattern)one).Current.VerticallyScrollable) continue;
+        part = (ScrollPattern)one; known = id; return part;
+      }
+      return null;
+    }
+  }
+  // Null where nothing scrolls, or it cannot be told: the press goes on all the same.
+  // Where each moment counts the page is not asked first (isQuick).
+  public static Place Note(AutomationElement button, bool isQuick) {
+    try {
+      var of = Above(button); if (of == null) return null;
+      if (!isQuick) Freshen(button);
+      // Both of one moment: the page may grow between the two.
+      var note = new Place { of = of };
+      for (int i = 0; i < 4; i++) { note.size = of.Current.VerticalViewSize; note.at = of.Current.VerticalScrollPercent; if (of.Current.VerticalViewSize == note.size) break; }
+      return note.at >= 0 && note.size > 0 && note.size < 100 ? note : null;
+    } catch { lock (gate) known = null; return null; }
+  }
+  // Windows counts in percent of the whole page. That grows while Claude writes: the
+  // same distance from its top is less of it then.
+  public void Back() {
+    try {
+      for (int i = 0; i < 4; i++) {
+        double now = of.Current.VerticalViewSize, to = now > 0 && now < 100 ? at * (100 / size - 1) / (100 / now - 1) : at;
+        of.SetScrollPercent(ScrollPattern.NoScroll, Math.Max(0, Math.Min(100, to)));
+        if (of.Current.VerticalViewSize == now) return;
+      }
+    } catch { }
+  }
+}
 public static class Mic {
   public struct Spot { public int X, Y; }
   public struct Box { public int L, T, R, B; }
@@ -195,7 +252,8 @@ public static class Mic {
         // The reading may be over since the last look: the button would start it.
         string name = button.Current.Name; if (!isMine || name != ~Pause~) { Found = name; continue; }
         HasSlipped = false; Pressed = button; PressedAt = HeldAt = DateTime.UtcNow; Held = true;
-        ((InvokePattern)button.GetCachedPattern(InvokePattern.Pattern)).Invoke(); Silence(60);
+        var stand = Place.Note(button, true);
+        ((InvokePattern)button.GetCachedPattern(InvokePattern.Pattern)).Invoke(); if (stand != null) stand.Back(); Silence(60);
         // Paused once the button says so: then the click may go on.
         var watch = System.Diagnostics.Stopwatch.StartNew();
         if (isHeldBack) { while ((name = button.Current.Name) == ~Pause~ && watch.ElapsedMilliseconds < Longest) Thread.Sleep(4); Found = name; done.Set(); }
@@ -390,6 +448,8 @@ function Get-Scene {
     $last = $one
   }
   if ($hasEar -and $scene.Pause) { [Ear]::Found($scene.Pause) }
+  # Found ahead: at the press it has to be quick.
+  if ($hasEar) { foreach ($one in $scene.Pause, $scene.Resume) { if ($one) { try { [void][Place]::Above($one) } catch { } } } }
   if ($hasEar) { [Ear]::SetIdle([string[]]@(foreach ($one in $scene.Others) { Get-Id $one })) }
   if ($hasEar -and $hasTape) {
     if ($scene.Pause -and -not $scene.IsDialing -and $mic -ge 0) { [Mic]::Arm($scene.Pause, $all[$mic].Cached.BoundingRectangle, $root.Cached.BoundingRectangle, $window) } else { [Mic]::Rest() }
@@ -647,7 +707,13 @@ function Read-Scene {
   $script:scene = $scene
   return $scene
 }
-function Push-Button($button) { $button.GetCachedPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+# Every press of the app's buttons, but the one for the microphone (class Mic). The
+# page stays where the person has it.
+function Push-Button($button) {
+  $place = if ($hasEar) { [Place]::Note($button, $false) }
+  $button.GetCachedPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  if ($place) { $place.Back() }
+}
 function Start-Tape {
   $script:restAt = $null
   if (-not $hasTape) { return }
