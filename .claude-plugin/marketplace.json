@@ -1,5 +1,6 @@
 {
   "name": "read-aloud-controller",
+  "description": "A player for the Read aloud of the Claude desktop app on Windows",
   "owner": { "name": "Read aloud controller" },
   "plugins": [{ "name": "read-aloud-control", "source": "./mod" }]
 }

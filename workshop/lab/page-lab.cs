@@ -59,6 +59,7 @@ public class Doc : UserControl { public static string Url = "https://claude.ai/e
 // Pressed from outside, a button of a web page is chosen first, and that brings it into view.
 public class Speaker : Button { public static Speaker Chosen; public static bool IsWeb; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
   class Peer : ButtonAutomationPeer, System.Windows.Automation.Provider.IInvokeProvider { public Peer(Speaker of) : base(of) { }
+    protected override List<AutomationPeer> GetChildrenCore() { return null; }
     void System.Windows.Automation.Provider.IInvokeProvider.Invoke() { var b = (Speaker)Owner; if (IsWeb && Chosen != b) { Chosen = b; b.BringIntoView(); } b.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(b.OnClick)); } } }
 public static class PageLab {
   [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr h, int device, IntPtr format, IntPtr tick, IntPtr with, int flags);
@@ -93,7 +94,7 @@ public static class PageLab {
   static UserControl Row(string id) {
     var b = new Speaker { Content = "Read aloud", Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); };
     var line = new StackPanel(); line.Children.Add(new Button { Content = "Copy", Height = 20 }); line.Children.Add(b); speakers.Add(new KeyValuePair<string, Button>(id, b));
-    var inner = new UserControl { Content = line }; var middle = new UserControl { Content = inner }; var row = new UserControl { Content = middle }; AutomationProperties.SetAutomationId(row, "epitaxy-row-" + id); return row;
+    var inner = new UserControl { Content = line }; var middle = new UserControl { Content = inner }; var row = new UserControl { Content = middle }; AutomationProperties.SetAutomationId(row, Name(id)); return row;
   }
   static Part Of(string style, string id, params UIElement[] inside) { var s = new StackPanel(); foreach (var one in inside) s.Children.Add(one); var p = new Part { Class = style, Content = s }; if (id != null) AutomationProperties.SetAutomationId(p, id); return p; }
   static int own = 100; static string tail; static Part strip, below, tailRow;
@@ -123,9 +124,11 @@ public static class PageLab {
       else if (was == "Stop") { isTone = false; isCut = true; b.Content = "Read aloud"; }
       else if (was == "Pause") { isTone = false; isCut = true; b.Content = "Resume"; } else { b.Content = "Pause"; Interlocked.Exchange(ref soundAt, 0); isTone = true; } }; t.Start();
   }
+  const string Known = " click end stop mic call talk voice scroll deep lose reopen unseen drawn open place low tail write far aside spoken silent more redial drop latency page say ";
   static void Do(string line) {
     var p = line.Trim().Split(' ');
-    if (p[0] == "click") { foreach (var one in speakers) if (one.Key == p[1]) { Clicked(one.Key, one.Value); return; } }
+    if (!Known.Contains(" " + p[0] + " ")) Tell("unknown " + line);
+    if (p[0] == "click") { foreach (var one in speakers) if (one.Key == p[1]) { Clicked(one.Key, one.Value); return; } Tell("unknown " + line); }
     if (p[0] == "end") { away.Clear(); isTone = false; foreach (var one in speakers) one.Value.Content = "Read aloud"; }
     if (p[0] == "stop") { away.Clear(); isTone = false; isCut = true; foreach (var one in speakers) one.Value.Content = "Read aloud"; }
     if (p[0] == "mic") mic.Content = p[1] == "busy" ? "Stop dictation" : "Dictate";
@@ -158,7 +161,7 @@ public static class PageLab {
     if (p[0] == "say") { string o = "names"; foreach (var one in speakers) o += " " + one.Key + "=" + one.Value.Content; Tell(o + " played=" + Interlocked.Read(ref played) * 1000 / 48000 + " mic=" + mic.Content + (isTone ? " tone" : " still")); }
   }
   [STAThread] public static int Main(string[] a) {
-    foreach (string id in a) page.Children.Add(Row(id)); mic = new Button { Content = "Dictate", Width = 40, Height = 30, HorizontalAlignment = HorizontalAlignment.Left };
+    foreach (string id in a) page.Children.Add(Row(id)); mic = new Speaker { Content = "Dictate", Width = 40, Height = 30, HorizontalAlignment = HorizontalAlignment.Left };
     var all = new StackPanel { Background = System.Windows.Media.Brushes.White }; all.Children.Add(page); all.Children.Add(new Button { Content = "Send", Height = 20 }); all.Children.Add(mic); all.Children.Add(endCall);
     // WS_POPUP | WS_VISIBLE; not in the taskbar, never active.
     // All stand-ins lie at one place, unless READ_ALOUD_LEFT says another.

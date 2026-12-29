@@ -1,6 +1,6 @@
 # How it came to be
 
-All in two days, 26 and 27 December 2026. Versions from 0.15.0 on were kept whole, on the
+Begun on 26 December 2026. Versions from 0.15.0 on were kept whole, on the
 computer it was built on (`~/.claude/read-aloud-control-versions`). Earlier ones are
 told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 
@@ -88,6 +88,11 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.25.0** Go to reply: a button that opens the conversation the voice is in, from any other,
   also in a voice call. Shown on a drawing first. Tried by the person in the app on 29 December:
   12 presses, each opened the right one in under a second; the voice and the call went on.
+- **0.26.0** The whole project was read line by line by twelve reviewers, and what they found was
+  tried by others before it was mended (103 to 148). Mostly: a recording that lost its first words or
+  was emptied, Play and Pause that did nothing or showed the wrong thing where the reply is far
+  away or in another conversation, and messages that were not true. The stand-in for the app told of
+  each button twice, which had made many tests shaky. A look at the real page (`look.mjs`) said ok; it was not yet used by a person.
 
 ## Where one could go on
 

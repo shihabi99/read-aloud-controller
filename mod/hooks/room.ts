@@ -69,7 +69,7 @@ public static class Room {
       if (isHost) Put(own, line); else if (up != null) try { up.WriteLine(line); isSent = true; } catch (Exception) { }
     }
     lock (gate) if (isHost) { Leave(own); return; }
-    Environment.Exit(0);
+    Process.GetCurrentProcess().Kill();
   }
 
   static void Host() {

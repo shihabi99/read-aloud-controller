@@ -22,7 +22,8 @@ const text = dir => files(dir).map(f => f + '\0' + fs.readFileSync(`${dir}/${f}`
 /** Makes `to` hold what `from` holds. What else is there goes only where it is code. */
 const copy = (from, to) => {
   const all = files(from)
-  for (const f of all) { fs.mkdirSync(path.dirname(`${to}/${f}`), { recursive: true }); fs.copyFileSync(`${from}/${f}`, `${to}/${f}`) }
+  // Windows keeps the old date at a copy: --running needs the time it was put there.
+  for (const f of all) { fs.mkdirSync(path.dirname(`${to}/${f}`), { recursive: true }); fs.copyFileSync(`${from}/${f}`, `${to}/${f}`); fs.utimesSync(`${to}/${f}`, new Date(), new Date()) }
   for (const f of files(to)) if (!all.includes(f) && /^(hooks|tests|types)\//.test(f)) fs.rmSync(`${to}/${f}`)
   for (const f of all) if (!fs.readFileSync(`${from}/${f}`).equals(fs.readFileSync(`${to}/${f}`))) stop(`${to}/${f} was not written as it should be`)
 }
@@ -30,8 +31,14 @@ const copy = (from, to) => {
 if (!live) stop('this is no conversation of Claude Code: say where the app loads the mod from, --live <folder>')
 if (words.includes('--running')) {
   const log = path.join(os.tmpdir(), 'read-aloud-control.log'), time = file => { try { return fs.statSync(file).mtimeMs } catch { return 0 } }
-  const since = time(live + '/hooks/register.tsx'), isRunning = since > 0 && time(log) > since
-  console.log(isRunning ? `RUNNING: version ${plugin(live).version}, and it has looked at the page since it was installed` : since ? 'NOT RUNNING: it is in the folder of this conversation, but has not looked at the page since. Load the skill plugin-authoring and end the turn.' : `NOT RUNNING: it is not in the folder of this conversation, ${live}`)
+  const since = time(live + '/hooks/register.tsx')
+  // The log is one for all conversations. What counts is a helper of this one, begun after the files were put there.
+  const asked = since && spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+$all = @{}; foreach ($p in Get-CimInstance Win32_Process) { $all[[int]$p.ProcessId] = $p }
+$one = $all[${process.pid}]; for ($i = 0; $i -lt 30 -and $one -and $one.Name -ne 'claude.exe'; $i++) { $one = $all[[int]$one.ParentProcessId] }
+if ($one -and $one.Name -eq 'claude.exe') { foreach ($p in $all.Values) { if ($p.ParentProcessId -eq $one.ProcessId -and $p.Name -eq 'powershell.exe' -and $p.CommandLine -like "*ReadLine().Replace('@@'*") { ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds() } } }`], { encoding: 'utf8', windowsHide: true, timeout: 20000 })
+  const isRunning = since > 0 && (asked.stdout ?? '').trim().split(/\s+/).some(t => Number(t) > since)
+  console.log(isRunning ? `RUNNING: version ${plugin(live).version}, its helper was started since it was installed` : since ? 'NOT RUNNING: it is in the folder of this conversation, but no helper was started here since. Load the skill plugin-authoring and end the turn.' : `NOT RUNNING: it is not in the folder of this conversation, ${live}`)
   // A name that ends in "_" is only a button's: "New reply" cannot work with that.
   const last = isRunning && /last=(\S*)\s*$/.exec(fs.readFileSync(log, 'utf8').trimEnd())?.[1]
   if (last && last.endsWith('_')) console.log('BUT it does not know the newest reply by its name: scrolled up, or the app names it in a new way. Look: node look.mjs')

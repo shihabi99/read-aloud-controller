@@ -61,6 +61,16 @@ await s.give({ status: 'idle', at: 0, total: 0, load: 'none' }); await wait(80);
 await s.click(...await s.at('Save')); await s.click(...await s.at('New reply')); await s.click(...await s.at('Reload')); await s.click(...await s.at('Go to reply')); await s.click(back.x, back.y)
 const why = await s.acts()
 is('grey ones say why, and do not shine', why.length === 5 && why.every(a => a.say) && (await s.back('Save')) === CLEAR, why)
+await s.give({ ...whole, status: 'done', at: 94 }); await wait(80); await s.clear(); await s.click(forward.x, forward.y)
+is('Forward at the end says why too', (await s.acts()).length === 1 && /at the end/.test((await s.acts())[0]?.say), await s.acts())
+// A sign without a word says to a screen reader what it is; none is called what the app's own buttons are, as the helper listens for these names.
+for (const [width, want] of [[860, ['Play the reply']], [500, ['Go to reply', 'Play the reply', 'Reload', 'Save', 'Size']], [300, ['Go to reply', 'More', 'Play the reply', 'Size']]]) {
+  await s.run(`wrap.style.width='${width}px'`); await wait(700)
+  same(`at ${width} the signs without a word have a name`, JSON.parse(await s.run(`JSON.stringify([...root().querySelectorAll('img')].filter(e=>isSeen(e)&&e.alt).map(e=>e.alt).sort())`)), want)
+}
+await s.run(`wrap.style.width='860px'`); await s.give({ ...whole }); await wait(700)
+is('and Pause has its own', await s.run(`[...root().querySelectorAll('img')].some(e=>isSeen(e)&&e.alt==='Pause the reply')`))
+is('none has a name of the app\'s own buttons', await s.run(`![...root().querySelectorAll('img')].some(e=>/^(Pause|Resume|Stop|Read aloud|Dictate)$/.test(e.alt))`))
 await s.give({ status: 'idle', at: 0, total: 0, load: 'none' }, { isWriting: true }); await wait(80); await s.clear(); await s.click(play.x, play.y)
 is('while Claude writes play says so', /still writing/.test((await s.acts())[0]?.say), await s.acts())
 // Speed held and pulled, with the mouse far outside the player: it shows at once, and stays in its place.
@@ -106,7 +116,7 @@ is('and it goes on showing it', (await dots()) === 7 && /^0:41/.test(await s.tex
 await s.clear(); await s.click(play.x, play.y); same('Play while it loads again: goes on', await s.acts(), [{ word: 'resume' }])
 await s.give({ status: 'done', at: 94, total: 94, load: 'again' }); await wait(80); await s.clear(); await s.click(play.x, play.y); same('and at the end: from the start', await s.acts(), [{ word: 'again' }])
 await s.give({ status: 'reading', at: 9, total: 9, load: 'none' }); await wait(80); await s.clear(); await s.click(...await s.at('Reload'))
-is('grey while it loads for the first time, and says why', /still loading/.test((await s.acts())[0]?.say), await s.acts())
+is('grey while it loads for the first time, and says why', /Not all of it is loaded yet/.test((await s.acts())[0]?.say), await s.acts())
 // Keys belong to the message box.
 await s.clear(); await s.run('box.focus()'); await s.key(' ', 'Space', 32, ' '); await s.key('a', 'KeyA', 65, 'a'); await s.key('ArrowLeft', 'ArrowLeft', 37); await wait(60)
 is('keys go to the message, not to the player', (await s.run('box.textContent')).replace(/\u00a0/g, ' ') === ' a' && !(await s.acts()).length, await s.run('box.textContent'))

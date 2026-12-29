@@ -65,8 +65,10 @@ will see, not how it is built.
 
 ## How to put it in use
 
-- **For every conversation**: the two lines in `README.md`. The app then reads the
-  plugin from `mod/` itself: after a change, `/reload-plugins` or a new conversation.
+- **For every conversation**: the two lines of way 3 in `README.md`, with the location of
+  this folder. The app then reads the plugin from `mod/` itself: after a change,
+  `/reload-plugins` or a new conversation. (Way 2 takes a copy from GitHub: a change here
+  does not reach it.)
 - **For one conversation, while building**: load the skill `plugin-authoring`, then
   `node workshop/install.mjs <copy>`. It checks everything, keeps the version in
   `~/.claude/read-aloud-control-versions`, and puts it into this conversation's folder.
@@ -95,7 +97,7 @@ will see, not how it is built.
 ## When something "does nothing"
 
 Read `%TEMP%\read-aloud-control.log` first. It has every press with its time and what
-came of it, and no words. `of=` is the reply on the recording, `last=` the newest one
+came of it, and no words. What is older is in `read-aloud-control.log.old` beside it. `of=` is the reply on the recording, `last=` the newest one
 in the page (the last 5 characters of their names). A name that ends in `_` is only a
 button's own: then the player does not know the reply, and New reply cannot work.
 The columns are explained in `docs/HOW-IT-WORKS.md`.

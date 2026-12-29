@@ -29,7 +29,12 @@ export const typescript = () => first('TypeScript (it comes with VS Code or Curs
 export const claude = () => first('Claude Code', [process.env.CLAUDE_CODE_EXECPATH, ...found(LOCAL, 'Claude-Data/*/claude-code/*/*/claude.exe'), ...found(LOCAL, 'Claude-Data/*/claude-code/*/claude.exe'), ...found(process.env.APPDATA ?? '', 'Claude/claude-code/*/claude.exe'), ...found(HOME, '.local/bin/claude.exe')].filter(f => f && fs.existsSync(f)))
 export const edge = () => first('Microsoft Edge', PROGRAMS.flatMap(p => found(p, 'Microsoft/Edge/Application/msedge.exe')))
 /** What a mod may call. Claude Code puts it down as its skill for mods is loaded. */
-export const modTypes = () => first('the list of what a mod may call: load the skill plugin-authoring once in Claude Code. It', [...found(LOCAL, 'Temp/claude/bundled-skills/*/*/plugin-authoring/types/claude-code.d.ts'), ...found(PARTS, 'claude-code.d.ts')])
+export const modTypes = () => {
+  const kept = PARTS + '/claude-code.d.ts', [now] = found(LOCAL, 'Temp/claude/bundled-skills/*/*/plugin-authoring/types/claude-code.d.ts')
+  // Temp is cleaned now and then: a copy stays.
+  if (now && ages(now) !== ages(kept)) try { fs.mkdirSync(PARTS, { recursive: true }); fs.copyFileSync(now, kept) } catch {}
+  return first('the list of what a mod may call: load the skill plugin-authoring once in Claude Code. It', [now, ...found(kept)].filter(Boolean))
+}
 /** The app's packed drawing code. Its folder may not be listed, only asked for. */
 export const appPack = () => {
   try {

@@ -74,5 +74,15 @@ for (const how of ['the window goes', 'the mouse is taken']) {
 const glide = async (width, want) => { await s.run(`hs.length=0;wrap.style.width='${width}px'`); return [await settle(want), JSON.parse(await s.run('JSON.stringify(hs)'))] }
 const [narrow, down] = await glide(360, MINIMUM), [wide, back] = await glide(860, SMALL)
 is('a narrow window: minimum, and back in a wide one, one way each', narrow === MINIMUM && wide === SMALL && down.every((h, i) => !i || h <= down[i - 1] + 0.6) && back.every((h, i) => !i || h >= back[i - 1] - 0.6), [narrow, wide])
+// "More" left open there: in a wider window it is shut, no word is cut off, and it stays shut.
+await s.give({ ...now, speed: 1.25 }); await glide(400, MINIMUM)
+const more = await s.part('more', 2)
+await s.click(more.x, more.y); await wait(200)
+const open400 = await s.high()
+await glide(580, SMALL)
+const cut = await s.run(`words().filter(e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect().right>e.parentElement.getBoundingClientRect().right+.8}).map(e=>e.textContent).join()`)
+is('"More" open as the window gets wide: no word cut off', open400 > MINIMUM && !cut, [open400, cut])
+await glide(400, MINIMUM); await wait(200)
+same('and narrow again it is shut', await s.high(), MINIMUM)
 same('no faults', await s.faults(), '')
 end()

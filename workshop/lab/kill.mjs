@@ -1,9 +1,14 @@
 // The helper is killed while the app is turned down, which Windows remembers: the
 // next helper turns the app up, and does not let the old reading speak on aloud.
-import { is, end, limit } from '../lib/say.mjs'; import { open, wait } from './open.mjs'
+import fs from 'node:fs'
+import { is, end, limit } from '../lib/say.mjs'; import { APP, open, wait } from './open.mjs'
 limit(45)
+// A log grown too long: the last one is kept beside the new one.
+const log = `${process.env.TEMP}/${APP}.log`; fs.writeFileSync(log, 'the mistake' + ' '.repeat(200100))
 const a = await open(['msg_A']); await a.press(); await a.heard(0.9); await a.press()
 is('(turned down)', await a.volume() < 0.01)
+is('the long log is kept, and a new one begun', fs.existsSync(log + '.old') && fs.readFileSync(log + '.old', 'utf8').startsWith('the mistake') && fs.statSync(log).size < 20000)
+fs.rmSync(log + '.old', { force: true })
 a.helper.kill('SIGKILL'); await wait(150)
 const b = await open([], { page: a.page, name: '2: ' })
 is('the next helper turns it up', await b.volume() === 1, String(await b.volume()))

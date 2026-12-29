@@ -17,7 +17,7 @@ d.title('the mouse comes, and clicks at once')
   is('and nothing was read again', d.clicks(n).join() === 'Pause of msg_A,Resume of msg_A', d.clicks(n)) }
 await d.anew(); d.title('the reading ends just before the click'); await live()
 { const n = d.page.said.length; await d.mouse(true, false); await wait(80); d.tell('stop'); await wait(30); await d.mic(); is('nothing is started', !d.clicks(n).some(c => /^Read/.test(c)), d.clicks(n)); d.tell('mic free'); await d.mouse(false, false) }
-await d.anew(); d.title('cut off all the same; the app\'s own button is pressed while the lost part is read again'); await live(); await d.heard(9)
-{ d.tell('stop'); d.tell('mic busy'); await d.until(() => now.load === '2', 5); d.tell('mic free'); is('(it is read again)', await d.until(() => now.load === '5', 5), now.words); await wait(5300) // sooner the player takes no notice of the button
+await d.anew(); d.title('cut off all the same; the app\'s own button is pressed while the lost part is read again'); await live(); await d.heard(5)
+{ d.tell('stop'); d.tell('mic busy'); await d.until(() => now.load === '2', 5); d.tell('mic free'); is('(it is read again)', await d.until(() => now.load === '5', 5), now.words); await wait(1000); await d.later(5) // sooner the player takes no notice of the button
   d.tell('click msg_A'); await wait(900); await d.look(); d.tell('click msg_A'); await d.until(() => now.state === 'reading', 3); await wait(900); await d.look(); is('(before all was there)', now.state === 'reading' && now.load === '0', now.words); const lack = await d.missing(); is('no part is on it twice', Math.abs(lack) < 1, lack.toFixed(2) + ' s missing') } // on a busy computer the pause itself is on it for some tenths; the fault put 4 s there
 await d.end(); end()

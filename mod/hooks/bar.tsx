@@ -1,7 +1,7 @@
 import type { ClientModule, ClientSurface, Elements } from 'claude-code'
 
 import type { Act, BarProps, Post, Size } from '../types'
-import { barsOf, CELL, dotsOf, goalOf, HEIGHTS, HIGH, partAt, ROOMY, ROW, shapeOf, shareAt, SIZES, SPEEDS, thinOf, TIP } from './shape'
+import { AT_END, AT_NEWEST, barsOf, CELL, dotsOf, goalOf, HEIGHTS, HIGH, NO_BACK, NO_FORWARD, NO_REPLY, NO_SOUND, NOT_AWAY, NOT_YET, partAt, ROOMY, ROW, shapeOf, shareAt, SIZES, SPEEDS, thinOf, TIP } from './shape'
 import type { Key, Rect } from './shape'
 import { signOf } from './signs'
 import type { Sign } from './signs'
@@ -118,7 +118,7 @@ const nowOf = (live: Live, { player, isWriting }: BarProps) => {
   const isStarting = guess?.isStarting ?? false
   // While the app gets its sound ready there is nothing to move.
   const isHeard = isLive && player.total > 0
-  const total = isStarting ? 0 : player.total + (isHeard || player.load === 'more' ? late : 0)
+  const total = isStarting ? 0 : player.total + ((isHeard || player.load === 'more') && !player.isFull ? late : 0)
   const isPlaying = guess ? guess.isPlaying : isLive || player.status === 'replaying'
   const told = isLive ? total : player.at + (player.status === 'replaying' ? late * player.speed : 0)
   const at = guess ? guess.at + (guess.isPlaying && !isStarting ? ((now - guess.since) / 1000) * player.speed : 0) : told
@@ -222,6 +222,8 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const isPlace = surface.columns > 0
   if (isPlace) {
     const goal = goalOf(live.size, live.pull, thin)
+    // The row under "More" is only in Minimum, and does not come back by itself.
+    if (goal < 1.9) live.isMore = false
     if (live.pos < 0) live.pos = goal
     // The window became narrow or wide.
     else if (live.pos !== goal) move()
@@ -260,6 +262,8 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     if (!nowOf(live, props).has) guess(true, 0, true)
     send(live, surface, { word: 'retry' })
   }
+  /** Read to its end, though not whole: played or paused from the recording, and nothing more comes. */
+  const isOver = () => player.load === 'none' && (player.status === 'replaying' || player.status === 'paused')
   const play = () => {
     const now = nowOf(live, props)
     const isAtEnd = now.at >= now.total - 0.3
@@ -270,7 +274,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       return send(live, surface, { word: 'pause' })
     }
     if (player.load === 'failed' && isAtEnd && !now.isStarting) return retry()
-    const word = (live.guess?.hasBegun ?? player.status === 'paused') ? 'resume' : player.status === 'done' || now.isWhole ? 'again' : 'start'
+    const word = (live.guess?.hasBegun ?? player.status === 'paused') ? 'resume' : player.status === 'done' || now.isWhole || isOver() ? 'again' : 'start'
     if (word === 'start') guess(true, 0, true)
     else if (word === 'again') guess(true, 0)
     else if (now.isStarting || !isAtEnd) guess(true, now.at, now.isStarting)
@@ -278,14 +282,15 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   }
   const seek = (to: number) => {
     const now = nowOf(live, props)
-    if (!now.has) return say('There is nothing to go back to yet.')
-    if (now.isLive && !live.guess && to >= now.total - 0.5) return say('You are at the newest part already.')
+    if (!now.has) return say(to > now.at ? NO_FORWARD : NO_BACK)
+    if (now.isLive && !live.guess && to >= now.total - 0.5) return say(AT_NEWEST)
+    if (to > now.at && now.at >= now.total - 0.1 && !now.isPlaying) return say(AT_END)
     const at = Math.max(0, Math.min(now.total, to))
     const isEnd = at >= now.total - 0.3
     const isPaused = live.guess ? !live.guess.isPlaying && live.guess.hasBegun : player.status === 'paused'
     // At the newest sound it goes on with the app's own voice, if more comes.
     const isComing = now.isLive || player.load === 'more'
-    guess(!isPaused && (!isEnd || isComing), at, false, isEnd && now.isWhole)
+    guess(!isPaused && (!isEnd || isComing), at, false, isEnd && (now.isWhole || isOver()))
     send(live, surface, { to: Math.round(at * 100) / 100 })
   }
   const step = (by: number) => seek(nowOf(live, props).at + by)
@@ -323,15 +328,15 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     },
     reload: () => {
       const now = nowOf(live, props)
-      if (!now.has) return say('There is nothing to load again yet.')
+      if (!now.has) return say(NO_SOUND)
       if (now.isReloading) return say('It is being loaded again already.')
-      if (!now.canReload) return say('It is still loading. You can reload it once all of it is loaded.')
+      if (!now.canReload) return say(NOT_YET)
       // What is heard goes on, or stays where it is.
       guess(now.isPlaying, now.at)
       if (live.guess) live.guess.isReloading = true
       send(live, surface, { word: 'reload' })
     },
-    save: () => (now.isWhole ? send(live, surface, { word: 'save' }) : say('You can save it once all of it is loaded.')),
+    save: () => (now.isWhole ? send(live, surface, { word: 'save' }) : say(now.canReload ? 'A part of it may be missing. Press Reload: once all of it is loaded you can save it.' : 'You can save it once all of it is loaded.')),
     new: () => {
       if (!player.isNewer && !player.isOther) return say('There is no new reply yet.')
       guess(true, 0, true)
@@ -339,7 +344,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     },
     go: () => {
       if (player.isAway) return send(live, surface, { word: 'goto' })
-      say(player.total > 0 || player.status !== 'idle' ? 'This reply is in the conversation you have open.' : 'There is no reply to go to yet.')
+      say(player.total > 0 || player.status !== 'idle' ? NOT_AWAY : NO_REPLY)
     },
     more: () => {
       live.isMore = !live.isMore
@@ -477,12 +482,16 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   }
   const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', speed: 'speed', more: 'more', size: 'size', reload: 'reload', go: 'go' }
 
+  // What a sign without a word is called. Never just Pause, Resume, Stop or Read aloud:
+  // the helper listens for the app's buttons of those names.
+  const names: Partial<Record<Key, string>> = { save: 'Save', more: live.isMore ? 'Less' : 'More', size: 'Size', reload: 'Reload', go: 'Go to reply' }
+
   // Every sign in both its colors is there all along, and one of them shown: a
   // newly loaded drawing would blink.
-  const draw = (sign: Sign, isGrey: boolean, wide: number, isThere = true) =>
+  const draw = (sign: Sign, isGrey: boolean, wide: number, isThere = true, name = '') =>
     (['text', 'off'] as const).map(ink => (
       <Box display={isThere && (ink === 'off') === isGrey ? 'flex' : 'none'} flexShrink={0}>
-        <Svg source={signOf(sign, ink)} alt="" width={wide} height={wide} />
+        <Svg source={signOf(sign, ink)} alt={name} width={wide} height={wide} />
       </Box>
     ))
   // One that is not there is hidden, not left out: the app would take the next
@@ -501,10 +510,10 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
 
     return (
       <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} alignItems="center" justifyContent="center" gap={6 / CELL} overflow="hidden">
-        {key === 'play' && (['play', 'pause'] as const).map(one => draw(one, isGrey, Math.round(r.h * 0.64), (one === 'pause') === now.isPlaying))}
+        {key === 'play' && (['play', 'pause'] as const).map(one => draw(one, isGrey, Math.round(r.h * 0.64), (one === 'pause') === now.isPlaying, one === 'pause' ? 'Pause the reply' : 'Play the reply'))}
         {key === 'new' && <Box display={r.w < 40 ? 'none' : 'flex'} width={8 / CELL} height={8 / ROW} flexShrink={0} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
         {key === 'retry' && shape.thin === 2 && <Svg source={signOf('retry', 'warn')} alt="Try again" width={14} height={14} />}
-        {sign && key !== 'forward' && draw(sign, isGrey, 15)}
+        {sign && key !== 'forward' && draw(sign, isGrey, 15, true, word === '' ? names[key] : '')}
         {key === 'more' && text ? <Box width={MORE_WIDE / CELL} flexShrink={0}>{text}</Box> : text}
         {sign && key === 'forward' && draw(sign, isGrey, 15)}
       </Box>

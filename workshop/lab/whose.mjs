@@ -18,5 +18,5 @@ await two.look(); const n = one.page.said.length; await two.act('new'); is('(the
 await clear(one, two); isKept('/clear in the first one leaves it alone', two)
 await clear(two, two); is('/clear in the second takes it away', two.now.total < 0.6, two.now.words)
 one.title('started with the app\'s own button: nobody knows whose it is')
-await one.anew(); one.tell('click msg_A'); await one.heard(1.2); await clear(two, one); is('/clear takes it away in any of them', one.now.total < 0.6, one.now.words)
+await one.anew(); await one.click('msg_A'); await one.heard(1.2); await clear(two, one); is('/clear takes it away in any of them', one.now.total < 0.6, one.now.words)
 await Promise.all([one, two].map(p => p.end())); end()

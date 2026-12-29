@@ -11,7 +11,7 @@ d.title('while it loads unheard; then the first reply of the new conversation co
 await d.press(); await d.heard(1.3); await d.press(); await wait(300)
 d.tell('page -'); await wait(200); d.helper.stdin.write('forget\n'); await wait(1200); await d.look(); is('it stays unheard', await d.volume() < 0.5)
 d.tell('page msg_N'); await wait(300); await d.look(); await wait(300); is('and is not heard all at once as that one comes', !(await isHeard()), d.page.said.at(-1))
-d.tell('click msg_N'); is('the new one is read', await d.heard(1, 'msg_N') && now.state === 'reading', now.words); is('and heard', await isHeard(), d.page.said.at(-1))
+await d.click('msg_N'); is('the new one is read', await d.heard(1, 'msg_N') && now.state === 'reading', now.words); is('and heard', await isHeard(), d.page.said.at(-1))
 d.title("another session's helper has the app's volume; the app drops the reading halfway")
 d.tell('page msg_K msg_L'); await d.anew(); await d.press(); await d.heard(2.3)
 await d.lab(`$script:lock = New-Object IO.FileStream ([Hush].GetField('note', [Reflection.BindingFlags]'NonPublic,Static').GetValue($null)), 'OpenOrCreate', 'ReadWrite', 'None'`)

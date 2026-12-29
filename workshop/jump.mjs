@@ -36,7 +36,7 @@ public static class Pointer { public struct Box { public int L, T, R, B; } publi
 ${place}
 '@).Replace('~', ${quote})
 $hasEar = $true; $A = [System.Windows.Automation.AutomationElement]; $any = [System.Windows.Automation.Condition]::TrueCondition
-$cache = New-Object System.Windows.Automation.CacheRequest; $cache.Add([System.Windows.Automation.InvokePattern]::Pattern)
+$cache = New-Object System.Windows.Automation.CacheRequest; $cache.Add([System.Windows.Automation.InvokePattern]::Pattern); $cache.Add($A::NameProperty)
 ${cut(all, 'function Push-Button(', 'function Start-Tape')}
 $b = $null
 for ($i = 0; -not $b -and $i -lt 40; $i++) {

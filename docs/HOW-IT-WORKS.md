@@ -23,7 +23,8 @@ with any update: Claude desktop 20.3155 with Claude Code 2.1.358, December 2026.
   pointer blink, so `register.tsx` sends a report only where the bar would be wrong.
 - **register.tsx** does presses one after the other and drops none; of several clicks
   on the line, or play and pause in a row, only the last counts. A helper that does
-  not answer for 20 s is given up, and a new one started.
+  not answer for 20 s is given up, and a new one started. Its start has 20 s of its own
+  before that (119). Of an error only the first line is shown: PowerShell writes the reason there.
 - **The helper's script** goes in as the first line of input, with `@@` for each line
   end: it is longer than a Windows command line may be (32,767 characters). In the C#
   a `~` stands for a double quote. In the TypeScript text backslashes are doubled.
@@ -38,17 +39,33 @@ The requests and answers are listed at the top of `mod/hooks/presser.ts`. An ans
 in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
 5 again from the start, 6 the app itself is paused in the middle of the reply. 0 with a reply
 that is over means that it lacks something: that one can be loaded again, 6
-cannot. `away`: the conversation of that reply is not open. A line `!` comes unasked when a
+cannot. `away`: the conversation of that reply is not open. `none … far` and `none … elsewhere`
+say why a press was not made: the button of the reply is out of the page, or in another
+conversation. They come in a call, and where a reply is paused in the app itself (104). A line `!` comes unasked when a
 button changed, or another conversation was opened.
 
 ## The recording
 
 - Windows can record one program alone (process loopback). 24 kHz, one channel, up to
-  30 minutes, in memory only. It is on only while the app reads.
+  30 minutes, in memory only. It is on only while the app reads. Once it is full, a pause
+  pauses the app itself, and the rest is heard at 1x only (118); the player's time stands then
+  (`isFull`).
+- **Two recordings at once** (140): where a start is told while an older reply is still on the
+  recording, the new one goes onto a reel of its own (`Tape.Fresh`). The look that finds the
+  new reply takes it over (`Tape.Begin`), so what was said before that look is not lost.
+  Where no look finds one within 20 s of silence, the recorder stops.
+- **A look can be out of date** as it ends, as it takes a while. `Ear.ToldAt` is when Windows last
+  told of a start, a pause or an end. Where that is later than the beginning of the look, the page
+  is read again, three times at the most (139). And before a button is taken for one that reads,
+  or is pressed, it is asked for its name of now.
+- Windows tells of the words inside a button too, as a part of its own: only what is a
+  button counts (141).
 - **Loading on while paused**: the app has no way to load without reading. So a pause
   lets the app read on, turned down to a thousandth, and the recording is turned up by
   a thousand. What you hear after a pause is the recording.
 - So loading goes at reading speed, and nothing can be heard that the app has not read.
+- A reply whose button is out of the page counts as over after 4 s of silence, but after 15 s
+  while it is turned down, as nobody hears that silence (106).
 - A helper that is killed leaves the app turned down. The next one mends that: a volume
   at or below 0.0011 can only be ours.
 - Windows keeps that volume also where the app was closed, or its headset went, while it was
@@ -63,6 +80,10 @@ button changed, or another conversation was opened.
   the microphone. Next to a word or during speech both stay in: known and left so (85).
 - Speed: short pieces of the recording laid over each other (WSOLA), so the voice keeps
   its pitch. Faster than the app reads works only for what is loaded ahead.
+- The player's own replay is not recorded. Windows took in the sound of the recorded program
+  and of its direct children, not of their children (tried on 29 December, on one computer),
+  and the helper is a child of a child: app, Claude Code, helper. Were the helper ever started
+  by the app itself, each replay would go onto the recording.
 
 ## What is known about the app's page (seen)
 
@@ -184,7 +205,9 @@ that only this person's programs can open). So every player shows the same, whic
 conversation is in view.
 
 - The host is who holds a named Windows event. When it is closed or killed, another
-  helper takes over in a few seconds, and turns the app up. What was recorded is gone then.
+  helper takes over in a second or two, and turns the app up. What was recorded is gone then.
+  The last line of the script ends its own process with `Kill`, as `Exit` took 2 s more (113):
+  nothing may stand after it, or be left to be done at the end.
 - A host that is busy with one thing for 12 seconds ends itself, before the players
   give up on it (20 s).
 - Presses go before looks. After a press the other players are told to look. What one
@@ -211,7 +234,7 @@ conversation is in view.
 `reload` is for a reply that is over, whole or not. It goes the way of one that the
 microphone cut off: pressed again and read unheard into a second recording (`isAnew`). But
 that takes the place of the first only at its end (`[Tape]::Take`), and only if it is not
-much shorter than a whole one was. Meanwhile there is always a place or a replay, so the
+much shorter than the old one was, whole or not (107). Meanwhile there is always a place or a replay, so the
 app itself is never heard, and `load` is 5 (2 while the microphone is on). Where nothing
 came of it the helper says `!kept` after its answer. If the person lets the app's own
 reading go on by hand meanwhile, that one is heard and recorded from there.
@@ -235,4 +258,5 @@ many ms the last click on the microphone waited, and what the app's button said 
 ("Resume": paused; 250 ms or more: not in time; `0/-`: none yet), `of` the reply on the recording, `away` its
 conversation is not open, `key` Ctrl+Shift+Space is ours, `last` the newest reply. A line
 `goto by <number> -> went` is a press on Go to reply: the next lines with `away=` say whether it
-opened. `find` is only the player looking, not a press.
+opened. `find` is only the player looking, not a press. Over 200 KB it becomes
+`read-aloud-control.log.old`, in the place of the one before, as a helper takes over the work.

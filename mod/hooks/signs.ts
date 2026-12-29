@@ -45,4 +45,4 @@ const once = (name: string, make: () => string): string => {
 
 export const signOf = (sign: Sign, ink: Ink): string =>
   once(`${sign} ${ink}`, () =>
-    page(16, 16, `path[stroke-width="2.8"]{stroke-width:2.8}path[stroke-width="2.4"]{stroke-width:2.4}${lines(ink)}`, `<g>${PATHS[sign]}</g>`))
+    page(16, 16, lines(ink), `<g>${PATHS[sign]}</g>`))

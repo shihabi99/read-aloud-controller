@@ -94,7 +94,7 @@ public static class Hush {
   static void Look() {
     for (;;) {
       lock (gate) {
-        double gone = (DateTime.UtcNow - since).TotalSeconds; if (gone > 10 || gone > 1 && Tape.LoudAgo < 0.3) { watcher = null; return; }
+        double gone = (DateTime.UtcNow - since).TotalSeconds; if (gone > 10 || gone > 1 && Tape.VoiceAgo < gone) { watcher = null; return; }
         Guid why = Guid.Empty;
         if (!IsDown) try { foreach (var v in Volumes()) { float x = Level(v); if (IsLow(x) && Take()) v.SetMasterVolume(Math.Min(1, x / Low), ref why); } } catch { } finally { Leave(); }
       }
@@ -116,7 +116,7 @@ public static class Tape {
   [DllImport(~Mmdevapi.dll~, ExactSpelling = true, PreserveSig = false)]
   static extern void ActivateAudioInterfaceAsync([MarshalAs(UnmanagedType.LPWStr)] string path, ref Guid id, IntPtr how, IActivateDone done, out IActivateOp op);
   const int Rate = 24000, Size = 2, Second = Rate * Size, Most = 1800;
-  static Reel main = new Reel(), next; static readonly object gate = new object();
+  static Reel main = new Reel(), next, fresh; static readonly object gate = new object();
   static volatile bool isOn, isReady; static Thread worker; static volatile int turn; static int source;
   static volatile float gain = 1; static float used = 1, before; static long changedAt;
   // By how much the recording is turned up, as the app is turned down.
@@ -129,27 +129,41 @@ public static class Tape {
   public static void MuteIn(int ms) { Interlocked.CompareExchange(ref muteAt, DateTime.UtcNow.AddMilliseconds(ms).Ticks, long.MaxValue); }
   static bool IsMutedNow() { if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref muteAt)) { isMuted = true; Interlocked.Exchange(ref muteAt, long.MaxValue); } return isMuted; }
   // Off for the length of a pause; Wake, as the app reads on, loses no word.
-  static volatile bool isAsleep; public static void Sleep() { Halt(); isAsleep = true; }
+  static volatile bool isAsleep; public static void Sleep() { Stop(); isAsleep = true; }
   public static void Wake() { Unmute(); if (isAsleep) Record(source); Hush.Watch(); }
+  // The program to record: known from each look, before anything is read.
+  public static int Source { set { if (!isOn) source = value; } }
+  // The person has started a reply with the app's own button: recorded from here on, beside
+  // what there is, until a look has seen it and takes it over (Begin). That may be later
+  // than the first word.
+  public static void Fresh() {
+    Interlocked.Exchange(ref oldUntil, isOn && LoudAgo < 0.5 ? DateTime.UtcNow.AddMilliseconds(300).Ticks : 0);
+    lock (gate) { fresh = new Reel(); beganAt = DateTime.UtcNow.Ticks; firstAt = 0; }
+    if (source != 0) Record(source);
+  }
+  // Seen in no look, and silent for 20 s: nothing is to be waited for any more.
+  static bool IsLost { get { lock (gate) return fresh != null && LoudAgo > 20 && DateTime.UtcNow.Ticks - beganAt > 20 * 10000000L; } }
   // How long nothing but silence came in, in seconds.
   public static double Silence { get { lock (gate) { var r = next ?? main; return (double)(r.written - r.loudAt) / Second; } } }
   // When the app was last heard, whether that was kept or not.
   static long loudTick; public static double LoudAgo { get { return (DateTime.UtcNow.Ticks - Interlocked.Read(ref loudTick)) / 1e7; } }
+  // The same, but that a recorder was started does not count.
+  static long voiceTick; public static double VoiceAgo { get { return (DateTime.UtcNow.Ticks - Interlocked.Read(ref voiceTick)) / 1e7; } }
   public static string Problem = ~~;
   public static double Total { get { lock (gate) return (double)main.written / Second; } }
   // A reply cut off early is read from its start again: that goes on a reel of
   // its own, which takes over once it holds more. One loaded anew because the person
   // asked for it takes over only when it is all there: the old one is heard until then.
   static bool isAnew;
-  public static void Again(bool anew) { lock (gate) { next = new Reel(); isAnew = anew; } }
+  public static void Again(bool anew) { lock (gate) { next = new Reel(); fresh = null; isAnew = anew; } }
   // The app has begun the same reply again, unasked. What sounds still is the end of before.
-  public static void Slip() { Interlocked.Exchange(ref oldUntil, DateTime.UtcNow.AddMilliseconds(300).Ticks); lock (gate) { isAnew = next != null && isAnew; next = new Reel(); } }
+  public static void Slip() { Interlocked.Exchange(ref oldUntil, DateTime.UtcNow.AddMilliseconds(300).Ticks); lock (gate) { isAnew = next != null && isAnew; next = new Reel(); if (fresh != null) fresh = new Reel(); } }
   // False where the new one holds next to nothing, or had no room for all of it.
-  public static bool Take(double least) { lock (gate) { if (next == null || next.written < Second * Math.Max(0.5, least) || next.blocks.Count >= Most) return false; main = next; next = null; return true; } }
+  public static bool Take(double least) { lock (gate) { if (next == null || next.loudAt < Second * Math.Max(0.5, least) || next.blocks.Count >= Most) return false; main = next; next = null; return true; } }
   public static void Drop() { lock (gate) next = null; }
   public static bool IsAgain { get { lock (gate) return next != null; } }
   public static bool IsFull { get { lock (gate) return main.blocks.Count >= Most; } }
-  public static void Clear() { lock (gate) { main = new Reel(); next = null; } }
+  public static void Clear() { lock (gate) { main = new Reel(); next = fresh = null; } }
   // A reply was started at that moment, maybe over another one: what sounds then,
   // up to a short silence, is the end of that one. Else it would begin the tape,
   // with the whole wait for the first word behind it.
@@ -158,6 +172,11 @@ public static class Tape {
   // of the last one came (-1: none yet).
   public static int Starts; static long beganAt, firstAt; public static long First { get { lock (gate) return firstAt == 0 ? -1 : (firstAt - beganAt) / 10000; } }
   public static void Begin(DateTime at) { Interlocked.Exchange(ref oldUntil, at == DateTime.MinValue ? 0 : at.AddMilliseconds(300).Ticks); Clear(); lock (gate) { Starts++; beganAt = DateTime.UtcNow.Ticks; firstAt = 0; } Hush.Watch(); }
+  // The same for one that was caught as it began: what came in since is its beginning.
+  public static void Begin(DateTime at, bool isCaught) {
+    lock (gate) if (isCaught && fresh != null) { main = fresh; next = fresh = null; Starts++; return; }
+    Begin(at);
+  }
   static bool IsOld(bool isLoud, int length) {
     if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref oldUntil)) { calm = 0; return false; }
     calm = isLoud ? 0 : calm + length; if (calm > Second * 3 / 50) Interlocked.Exchange(ref oldUntil, 0);
@@ -167,7 +186,7 @@ public static class Tape {
   // One block a second, up to half an hour. The wait before speech is left out.
   static void Keep(byte[] part) {
     lock (gate) {
-      var r = next ?? main;
+      var r = fresh ?? next ?? main;
       if (r.written == 0) { int i = 0; while (i < part.Length && IsQuiet(part, i)) i += Size; if (i >= part.Length) return; if (firstAt == 0) firstAt = DateTime.UtcNow.Ticks; }
       for (int i = 0; i < part.Length; i += Size) if (!IsQuiet(part, i)) r.loudAt = r.written + i;
       foreach (byte one in part) {
@@ -207,8 +226,8 @@ public static class Tape {
       double power = 0, weight = 0, top = 0; var x = new double[n];
       for (int i = 0; i < n; i++) { double w = 0.5 - 0.5 * Math.Cos(2 * Math.PI * (i + 0.5) / n); double v = Sample(r, at + i); x[i] = v * w; power += v * v * w; weight += w; }
       for (double hz = 500; hz < 4000; hz += 20) {
-        double c = 0, d = 0, turn = 2 * Math.PI * hz / Rate; for (int i = 0; i < n; i++) { c += x[i] * Math.Cos(turn * i); d += x[i] * Math.Sin(turn * i); }
-        top = Math.Max(top, (c * c + d * d) * 2 / (power * weight + 1));
+        double by = 2 * Math.Cos(2 * Math.PI * hz / Rate), one = 0, two = 0; for (int i = 0; i < n; i++) { double now = x[i] + by * one - two; two = one; one = now; }
+        top = Math.Max(top, (one * one + two * two - by * one * two) * 2 / (power * weight + 1));
       }
       all += power; if (top > 0.8) tones += power;
     }
@@ -237,8 +256,13 @@ public static class Tape {
   }
   // Waits until sound is taken in, so the first word is not lost.
   public static void Await(int ms) { for (int i = 0; i < ms && isOn && !isReady && worker != null; i += 5) Thread.Sleep(5); }
-  public static void Halt() { isAsleep = false; isOn = false; var w = worker; if (w != null) w.Join(1000); worker = null; }
+  public static void Halt() { lock (gate) fresh = null; Stop(); }
+  static void Stop() { isAsleep = false; isOn = false; var w = worker; if (w != null) w.Join(1000); worker = null; }
+  [DllImport(~avrt.dll~, CharSet = CharSet.Unicode)] static extern IntPtr AvSetMmThreadCharacteristics(string what, ref uint task);
+  [DllImport(~avrt.dll~)] static extern bool AvRevertMmThreadCharacteristics(IntPtr how);
   static void Run(int pid, int my) {
+    // Windows holds the sound for a few ms only: on a busy computer the recorder goes first.
+    IntPtr first = IntPtr.Zero; uint task = 0; try { first = AvSetMmThreadCharacteristics(~Audio~, ref task); } catch { }
     IntPtr ask = Marshal.AllocHGlobal(12), how = Marshal.AllocHGlobal(24), format = Marshal.AllocHGlobal(18);
     IAudioClient client = null;
     try {
@@ -257,19 +281,20 @@ public static class Tape {
         object found; Guid want = typeof(ICaptureClient).GUID; client.GetService(ref want, out found);
         var capture = (ICaptureClient)found; client.Start(); isReady = true;
         while (isOn && my == turn) {
+          if (IsLost) { isAsleep = true; break; }
           tick.WaitOne(100); uint frames; capture.GetNextPacketSize(out frames);
           while (frames > 0) {
             IntPtr data; uint flags; ulong at, time; capture.GetBuffer(out data, out frames, out flags, out at, out time);
             var some = new float[frames]; if ((flags & 2) == 0) Marshal.Copy(data, some, 0, some.Length);
             capture.ReleaseBuffer(frames);
-            byte[] part = Turned(some); bool isLoud = false; for (int i = 0; i < part.Length; i += Size) if (!IsQuiet(part, i)) { isLoud = true; Interlocked.Exchange(ref loudTick, DateTime.UtcNow.Ticks); break; }
+            byte[] part = Turned(some); bool isLoud = false; for (int i = 0; i < part.Length; i += Size) if (!IsQuiet(part, i)) { isLoud = true; long heardAt = DateTime.UtcNow.Ticks; Interlocked.Exchange(ref loudTick, heardAt); Interlocked.Exchange(ref voiceTick, heardAt); break; }
             if (!IsOld(isLoud, part.Length) && !IsMutedNow() && my == turn) Keep(part);
             capture.GetNextPacketSize(out frames);
           }
         }
         client.Stop();
       }
-    } finally { if (client != null) Marshal.ReleaseComObject(client); Marshal.FreeHGlobal(ask); Marshal.FreeHGlobal(how); Marshal.FreeHGlobal(format); }
+    } finally { if (first != IntPtr.Zero) AvRevertMmThreadCharacteristics(first); if (client != null) Marshal.ReleaseComObject(client); Marshal.FreeHGlobal(ask); Marshal.FreeHGlobal(how); Marshal.FreeHGlobal(format); }
   }
   static byte[] Turned(float[] some) {
     float peak = 0; foreach (float x in some) peak = Math.Max(peak, Math.Abs(x));
@@ -341,14 +366,14 @@ public static class Tape {
     Marshal.WriteIntPtr(head, 0, head + Head); Marshal.WriteInt32(head, 8, part.Length); Marshal.Copy(part, 0, head + Head, part.Length);
     waveOutPrepareHeader(h, head, Head); waveOutWrite(h, head, Head);
   }
-  static Thread speaker; static volatile bool isSpeaking, hasEnded; static double startedFrom; static long heard;
+  static Thread speaker; static volatile bool isSpeaking, hasEnded; static volatile int round; static double startedFrom; static long heard;
   // Plays from a point on, taking in what is recorded meanwhile.
   public static void Play(double from) {
-    Still(); Problem = ~~; startedFrom = Math.Max(0, Math.Min(Total, from)); heard = 0; hasEnded = false; isSpeaking = true;
-    speaker = new Thread(() => { try { Speak((long)(startedFrom * Rate) * Size); } catch (Exception e) { Problem = e.Message; } hasEnded = true; if (isSpeaking) { Console.Out.WriteLine(~!~); Console.Out.Flush(); } });
+    Still(); Problem = ~~; startedFrom = Math.Max(0, Math.Min(Total, from)); heard = 0; hasEnded = false; isSpeaking = true; int my = ++round;
+    speaker = new Thread(() => { try { Speak((long)(startedFrom * Rate) * Size, my); } catch (Exception e) { if (my == round) Problem = e.Message; } if (my != round) return; hasEnded = true; if (isSpeaking) { Console.Out.WriteLine(~!~); Console.Out.Flush(); } });
     speaker.IsBackground = true; speaker.Start();
   }
-  static void Speak(long at) {
+  static void Speak(long at, int my) {
     IntPtr h, format = Marshal.AllocHGlobal(18), room = Marshal.AllocHGlobal(Count * (Head + Chunk));
     using (var tick = new AutoResetEvent(false)) {
       try {
@@ -365,7 +390,7 @@ public static class Tape {
               done += sizes[oldest]; sent += moves[oldest]; sizes[oldest] = 0; waveOutUnprepareHeader(h, room + oldest * (Head + Chunk), Head); oldest = (oldest + 1) % Count;
             }
             double part = sizes[oldest] > 0 ? Math.Max(0, Math.Min(1, (double)(played - done) / sizes[oldest])) : 0;
-            Interlocked.Exchange(ref heard, sent + (long)(part * moves[oldest]));
+            if (my != round) return; Interlocked.Exchange(ref heard, sent + (long)(part * moves[oldest]));
             // The sound device went, or the computer slept: a press starts anew.
             if (heard != before) { before = heard; still.Restart(); } else if (still.ElapsedMilliseconds > 5000) throw new Exception(~the sound output stopped~);
             if (!isSpeaking) {

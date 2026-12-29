@@ -20,7 +20,7 @@ const listen = async (seconds, level) => {
   is('it is not left turned down', seen > 10 && low < 200, Math.round(low) + ' ms too low'); is('and is as loud as the person had it', Math.abs(await d.volume() - level) < 0.02, String(await d.volume()))
 }
 const whole = async () => { await d.look(); await d.whole('its beginning is on the recording'); const odd = await d.uneven(); is('all of it as loud as it was read', odd.length <= 1, odd) }
-d.title('started with the player, some seconds after the app was opened'); await again(500); await wait(3000); await d.act('new'); await listen(3.5, 1); await whole()
+d.title('started with the player, some seconds after the app was opened'); await again(500); await wait(300); await d.later(3); await d.act('new'); await listen(3.5, 1); await whole()
 page.tell('end'); await d.until(() => now.state === 'done', 8)
-d.title("started with the app's own button; the person has the app at 40 %"); await d.lab('Clear-All'); await again(500, 0.4); page.tell('click msg_A'); await listen(3.5, 0.4); await whole()
+d.title("started with the app's own button; the person has the app at 40 %"); await d.lab('Clear-All'); await again(500, 0.4); await d.click('msg_A'); await listen(3.5, 0.4); await whole()
 await d.lab('[Hush]::Person(1)'); await d.end(); end()

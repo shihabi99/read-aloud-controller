@@ -105,11 +105,12 @@ export const shapeOf = (s: Look) => {
   let lineFrom = from + (n ? 38 : 40) + gap
   // Where the line gets too short something makes room for it: the total time
   // for the dots or the line, the dots for the new reply, and then the time on the left.
+  // Where loading failed that time goes before them, if it helps: "Try again" stands there.
   const isTight = () => rest - gap - (dotsWide ? dotsWide + DOTS_GAP : 0) - lineFrom < 34
   const isTimeAway = !isNewUp && isTight()
   // 6 short of it, so that the round end of the line keeps clear of the orange edge.
   if (isTimeAway) rest = to + gap - 6
-  else if (isNewUp && isTight()) dotsWide = 0
+  else if (isNewUp && isTight() && !(s.dots === 'failed' && rest - gap - dotsWide - DOTS_GAP - (from + 8) >= 34)) dotsWide = 0
   const isClockAway = isTight()
   if (isClockAway) lineFrom = from + 8
   const clock: Rect = { x: from, y: mid - ROW / 2, w: isClockAway ? 0 : n ? 38 : 40, h: ROW }
@@ -123,8 +124,8 @@ export const shapeOf = (s: Look) => {
   const time: Rect | null = isNewUp || isCovered || isTimeAway ? null : { x: to - 52, y: mid - TIME / 2, w: 52, h: TIME }
 
   if (isOpen) {
-    const wide = s.width < 280 ? [54, 54, 64, 30, 30] : s.width < ROOMY ? [58, 58, 72, 34, 34] : [100, 120, 124, 84, 71]
-    const apart = s.width < 280 ? 2 : 6
+    const wide = s.width < 240 ? [48, 48, 58, 26, 26] : s.width < 280 ? [54, 54, 64, 30, 30] : s.width < ROOMY ? [58, 58, 72, 34, 34] : [100, 120, 124, 84, 71]
+    const apart = s.width < 240 ? 1 : s.width < 280 ? 2 : 6
     let x = s.width - wide.reduce((a, b) => a + b + apart, -apart)
     for (const [i, key] of (['back', 'forward', 'speed', 'reload', 'save'] as const).entries()) {
       put(key, x, 8, wide[i] ?? 0)
@@ -202,3 +203,13 @@ export const barsOf = (levels: string, count: number): number[] => {
     return top / 99
   })
 }
+
+// Said by a click on the player, by the shortcuts and by /read-aloud alike.
+export const NO_BACK = 'There is nothing to go back to yet.'
+export const NO_FORWARD = 'There is nothing to go forward to yet.'
+export const AT_NEWEST = 'You are at the newest part already.'
+export const AT_END = 'You are at the end of what is loaded.'
+export const NO_SOUND = 'There is nothing to load again yet.'
+export const NOT_YET = 'Not all of it is loaded yet. You can reload it once it is.'
+export const NOT_AWAY = 'This reply is in the conversation you have open.'
+export const NO_REPLY = 'There is no reply to go to yet.'

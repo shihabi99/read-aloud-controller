@@ -5,14 +5,17 @@ not touch the real app. The commands here are for this folder; from the folder a
 it is `node workshop/check.mjs mod`.
 
 It needs Node 22 or newer, Microsoft Edge, and TypeScript (it comes with VS Code or
-Cursor), all on Windows. At its first run it makes the stand-in for the app, and takes
-the app's drawing code from the installed app, into
+Cursor), all on Windows, and the skill `plugin-authoring` loaded once in Claude Code: that
+puts down the list of what a mod may call. At its first run it makes the stand-in for the
+app, and takes the app's drawing code from the installed app, into
 `~/.claude/read-aloud-control-parts`. That code belongs to the app: it is not to be
-passed on with this folder. Where the app draws in a new way, the four tests of the
-looks cannot run, and the last line says so (NOT RUN): then bring `DRAWING` and
+passed on with this folder. Once taken, that copy is used on, also after an update of the
+app: `look.mjs` says when the app draws with something newer, and `node stage/keep.mjs` takes
+it anew. Where nothing is kept yet and the app draws in a new way, the tests of the looks
+(`stage/`) cannot run, and the last line says so (NOT RUN): then bring `DRAWING` and
 `runtime()` in `stage/keep.mjs` up to date.
 
-**Check** (about three minutes; `--quick`: the most telling tests, under half a minute):
+**Check** (about five minutes; `--quick`: the most telling tests, under half a minute):
 
     node check.mjs <mod folder>
 
@@ -60,7 +63,10 @@ place that can show it:
 - `control.test.tsx`: the player's own logic. Put the same file into the mod's `tests`.
 - `stage/`: how it looks and takes the mouse, drawn with the app's own code.
 - `helper/`: the part that talks to Windows, without a page.
-- `lab/`: the same part on a stand-in for the app, with a voice nobody hears.
+- `lab/`: the same part on a stand-in for the app, with a voice nobody hears. A person's click
+  on the app's own button is `d.click`, not `d.tell('click …')`: that one Windows alone tells of,
+  now and then seconds late. Ask with `d.until` instead of waiting a fixed time and looking
+  once. Where only the player's own clocks have to run out, `d.later(10)` puts them on.
 
 A new test file also needs its line in the list at the top of `check.mjs`.
 

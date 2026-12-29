@@ -3,9 +3,9 @@ import type { Child, EngineInterface, Register } from 'claude-code'
 
 import type { Act, Load, Player, PlayerStatus, Size } from '../types'
 import { PRESSER_SCRIPT, PRESSER_START } from './presser'
-import { HALF_ROW, OVER, SIZES, SPEEDS, UNDER } from './shape'
+import { AT_END, AT_NEWEST, HALF_ROW, NO_BACK, NO_FORWARD, NO_REPLY, NO_SOUND, NOT_AWAY, NOT_YET, OVER, SIZES, SPEEDS, UNDER } from './shape'
 
-const NOTHING: Player = { status: 'idle', at: 0, total: 0, load: 'none', isNewer: false, isOther: false, isAway: false, speed: 1, levels: '', report: 0, when: 0, after: '' }
+const NOTHING: Player = { status: 'idle', at: 0, total: 0, load: 'none', isNewer: false, isOther: false, isAway: false, isFull: false, speed: 1, levels: '', report: 0, when: 0, after: '' }
 
 const player = atom({ plugin: 'read-aloud-control', key: 'player' } as const, NOTHING)
 const isHidden = atom({ plugin: 'read-aloud-control', key: 'isHidden' } as const, false)
@@ -21,6 +21,8 @@ const MOST_FAILURES = 3
 const FAILED_MS = 60_000
 // The longest a helper may take to answer; its first start is the slowest.
 const MOST_WAIT_MS = 20_000
+/** The recording holds no more, in seconds (Most in tape.ts). */
+const MOST = 1800
 const STEP = 10
 /** The helper's number for how the loading stands. */
 const LOADS: Load[] = ['none', 'more', 'waits', 'whole', 'failed', 'again', 'held']
@@ -28,21 +30,30 @@ const PLACES = 120
 const NO_BUTTON =
   'No Read aloud button is loaded right now. It appears once a reply has finished.'
 const FAR =
-  'In a call the player needs the button under the reply, and could not get to it. Scroll to the reply, then press again.'
+  'The player could not get to the button under this reply. Scroll to the reply, then press again.'
 const ELSEWHERE =
-  'This reply is in another conversation. In a call it can only be stopped or started there: press Go to reply, then press again.'
-const NOT_AWAY = 'This reply is in the conversation you have open.'
-const NO_REPLY = 'There is no reply to go to yet.'
+  'This reply is in another conversation. Right now it can only be stopped or started there: press Go to reply, then press again.'
 const NOT_OPENED =
   'The conversation could not be opened. It may have been archived or deleted, or the app does not allow such links.'
 const TOO_FAR = 'The new reply is too far away. Scroll down to it, then press New reply again.'
 const NOT_HERE = 'This reply is not in the page right now. Scroll to it, then press Reload again.'
-const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
 const KEPT = 'It could not be loaded again. The sound from before is still here.'
+/** What the person reads of the program behind the player. */
+const HELPER = 'the small Windows helper'
+const SOUND_GONE = 'The sound is gone: the conversation that kept it was closed.'
 const STILL_LOADING =
   'The microphone is holding up the rest of this reply. It goes on loading once the microphone is off.'
 const IN_A_MOMENT =
   'The rest is on its way, and it goes on by itself. Where the microphone cut the reply off, this can take as long as you have listened so far.'
+
+/** What /read-aloud says after a press that went well. */
+const STANDS: Record<PlayerStatus, string> = {
+  idle: 'Nothing is being read.',
+  done: 'The reply was read to its end.',
+  reading: 'The reply is being read.',
+  replaying: 'The reply is being played.',
+  paused: 'The reply is paused.',
+}
 
 let helper: Promise<Child> | null = null
 let running: Child | null = null
@@ -90,7 +101,8 @@ const listen = async ($: EngineInterface, token: Child) => {
       if ('exit' in piece) break
       if (!('text' in piece)) continue
       if (piece.stream !== 'stdout') {
-        problem = (problem + piece.text).slice(-400)
+        // The reason comes first, then where it was.
+        problem = (problem + piece.text).slice(0, 400)
         continue
       }
       const lines = (out + piece.text).split('\n')
@@ -102,7 +114,11 @@ const listen = async ($: EngineInterface, token: Child) => {
         else if (line.startsWith('!speed ')) void takeSpeed($, Number(line.slice(7)))
         else if (line.startsWith('!kept')) $.ui.toast(KEPT)
         else if (line.startsWith('!')) void check($)
-        else if (line.startsWith('= ')) answered?.(line.slice(2).trim())
+        else if (line.startsWith('= ')) {
+          // It goes on: what it complained of before is not what ends it later.
+          problem = ''
+          answered?.(line.slice(2).trim())
+        }
       }
     }
   } catch (error) {
@@ -112,15 +128,22 @@ const listen = async ($: EngineInterface, token: Child) => {
   if (running !== token) return
   helper = null
   running = null
-  answered?.(`error ${problem.trim() || 'the helper closed'}`)
+  answered?.(`error ${problem.trim() || `${HELPER} closed`}`)
 }
 
+// Its start may hang too, where Windows is held up: that is waited for as long as an answer.
 const ready = ($: EngineInterface): Promise<Child> => {
-  helper ??= $.process
+  if (helper) return helper
+  const start = $.process
     .open({
       argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', PRESSER_START],
     })
     .then(async child => {
+      // Given up on while it was opened: not in the place of a newer one.
+      if (helper !== mine) {
+        await $.process.close({ token: child.token })
+        throw Error('the helper came too late')
+      }
       running = child.token
       await $.process.send({ token: child.token, text: `${PRESSER_SCRIPT.split('\n').join('@@')}\n` })
       if (speed !== 1) await $.process.send({ token: child.token, text: `speed ${speed}\n` })
@@ -129,8 +152,14 @@ const ready = ($: EngineInterface): Promise<Child> => {
 
       return child.token
     })
+  const mine = new Promise<Child>((resolve, reject) => {
+    let timer: { cancel: () => void } | null = null
+    start.then(resolve, reject).finally(() => timer?.cancel())
+    timer = $.clock.after(MOST_WAIT_MS, () => reject(Error(`${HELPER} does not start`)))
+  })
+  helper = mine
 
-  return helper
+  return mine
 }
 
 // Lets a helper go: with its input closed it turns the app up and ends itself.
@@ -140,8 +169,9 @@ const leave = async ($: EngineInterface) => {
   helper = null
   running = null
   if (!token) return
-  await $.process.end({ token }).catch(() => {})
   $.clock.after(3000, () => void $.process.close({ token }).catch(() => {}))
+  // Not waited for: it comes behind what a helper that hangs has not taken yet.
+  void $.process.end({ token }).catch(() => {})
 }
 
 const askHelper = async ($: EngineInterface, what: string): Promise<string> => {
@@ -153,7 +183,7 @@ const askHelper = async ($: EngineInterface, what: string): Promise<string> => {
       answered = resolve
       timer = $.clock.after(MOST_WAIT_MS, () => {
         isLate = true
-        resolve('error the helper does not answer')
+        resolve(`error ${HELPER} does not answer`)
       })
     })
     await $.process.send({ token, text: `${what}\n` })
@@ -164,7 +194,7 @@ const askHelper = async ($: EngineInterface, what: string): Promise<string> => {
   } catch (error) {
     await leave($)
 
-    return `error ${String(error)}`
+    return `error ${String(error).replace(/^Error: /, '')}`
   } finally {
     ;(timer as { cancel: () => void } | null)?.cancel()
     answered = null
@@ -213,7 +243,7 @@ const MOST_OPENING = 10
 const movedOn = (old: Player, late: number): Player => {
   const gone = late / 1000
   const isLive = old.status === 'reading' && old.total > 0
-  const total = old.total + (isLive || old.load === 'more' ? gone : 0)
+  const total = old.total + ((isLive || old.load === 'more') && !old.isFull ? gone : 0)
   const at = isLive ? total : old.at + (old.status === 'replaying' ? gone * old.speed : 0)
 
   return { ...old, total, at: Math.min(at, total) }
@@ -228,6 +258,7 @@ const isAsDrawn = (last: { now: Player; when: number }, now: Player, when: numbe
     old.levels === now.levels &&
     old.isOther === now.isOther &&
     old.isAway === now.isAway &&
+    old.isFull === now.isFull &&
     old.isNewer === now.isNewer &&
     old.speed === now.speed &&
     old.total > 0 === now.total > 0
@@ -295,6 +326,9 @@ const dropLost = async ($: EngineInterface, answer: string) => {
  *  0.25 never does. */
 const isAwayIn = (answer: string): boolean => answer.split(' ').slice(4).includes('away')
 
+/** What went wrong, in one line: behind it stands only where in the code. */
+const reasonOf = (answer: string): string => (answer.replace(/^error /, '').split('\n')[0] ?? '').trim().slice(0, 160)
+
 /** Takes in an answer; the words to show the person when it is a problem. */
 const take = async ($: EngineInterface, answer: string): Promise<string> => {
   const [word, at, total, code, other] = answer.split(' ')
@@ -304,7 +338,7 @@ const take = async ($: EngineInterface, answer: string): Promise<string> => {
     failures = 0
     const load = LOADS[Number(code)] ?? 'none'
     if (load !== 'whole') levels = ''
-    const now = { status: word, at: Number(at) || 0, total: Number(total) || 0, load, isNewer: other === 'new', isOther: other === 'other', isAway, speed, levels, report: 0, when: 0, after }
+    const now = { status: word, at: Number(at) || 0, total: Number(total) || 0, load, isNewer: other === 'new', isOther: other === 'other', isAway, isFull: Number(total) >= MOST, speed, levels, report: 0, when: 0, after }
     // With more presses to come this is not where it will stand: not shown.
     if (waiting > 1) [latest, latestAt] = [now, await $.clock.now()]
     else await show($, now)
@@ -315,8 +349,10 @@ const take = async ($: EngineInterface, answer: string): Promise<string> => {
 
   if (word === 'none' && other === 'far') return FAR
   if (word === 'none' && other === 'elsewhere') return ELSEWHERE
+  if (word === 'none') return NO_BUTTON
+  const reason = reasonOf(answer)
 
-  return word === 'none' ? NO_BUTTON : `Read aloud could not be controlled: ${answer.slice(6, 160)}`
+  return `Read aloud could not be controlled: ${reason}${reason.startsWith(HELPER) ? '. Press again: a new one starts.' : ''}`
 }
 
 // Reads the app's own button, so the player is right when a reply ends by itself.
@@ -394,9 +430,12 @@ const act = ($: EngineInterface, what: string | (() => string), by = ''): Promis
 
 /** Loads the reply again; the old sound stays until the new one is all there. */
 const reload = async ($: EngineInterface, by = ''): Promise<string> => {
-  if (latest.total <= 0) return act($, () => '', by).then(() => 'There is nothing to load again yet.')
+  if (latest.total <= 0) return act($, () => '', by).then(() => NO_SOUND)
+  const isHeldUp = latest.load === 'waits'
   const problem = await act($, 'reload', by)
   if (problem === NO_BUTTON) return NOT_HERE
+  // It loads for the first time, and waits.
+  if (!problem && isHeldUp && latest.load === 'waits') return STILL_LOADING
 
   return problem || (latest.status === 'reading' || latest.load === 'more' || latest.load === 'held' ? NOT_YET : '')
 }
@@ -422,12 +461,15 @@ const press = async ($: EngineInterface) => {
 }
 
 const step = async ($: EngineInterface, by: number): Promise<string> => {
-  const wasLive = latest.status === 'reading'
+  const { status, at } = latest
   const problem = await act($, `move ${by}`)
   if (problem) return problem
-  if (latest.total <= 0 && by < 0) return 'There is nothing to go back to yet.'
+  if (by < 0) return latest.total <= 0 ? NO_BACK : ''
+  if (latest.status === 'reading') return status === 'reading' ? AT_NEWEST : ''
+  if (latest.total <= 0) return NO_FORWARD
 
-  return by > 0 && wasLive && latest.status === 'reading' ? 'You are at the newest part already.' : ''
+  // It stood at the end, and still does.
+  return latest.status !== 'replaying' && latest.at >= latest.total - 0.1 && Math.abs(latest.at - at) < 0.1 ? AT_END : ''
 }
 
 /** Ctrl+Shift+Alt with an arrow, in whatever program: like the 10 s buttons. */
@@ -450,10 +492,12 @@ const save = async ($: EngineInterface): Promise<string> => {
   const answer = await ask($, 'save').finally(() => {
     isSaving = false
   })
+  // With that conversation gone another helper answers, and only how things stand.
+  if (!/^(saved|error) /.test(answer)) return SOUND_GONE
 
   return answer.startsWith('saved ')
     ? `Saved in your Downloads folder: ${answer.slice(6)}`
-    : `The sound could not be saved: ${answer.replace(/^error /, '').slice(0, 160)}`
+    : `The sound could not be saved: ${reasonOf(answer)}`
 }
 
 /** Opens the conversation the reply is in; the words to show where that fails. The app
@@ -570,6 +614,8 @@ export const register: Register = on => {
       await $.store.set('isHidden', word === 'hide')
       await tell($, word === 'hide' ? 'keys off' : 'keys on')
       await showAgain($)
+      // Its helper may be gone, and with it the shortcuts.
+      if (word === 'show') void check($)
 
       return { text: word === 'hide' ? 'Player hidden. /read-aloud show brings it back.' : 'Player shown.' }
     }
@@ -579,7 +625,7 @@ export const register: Register = on => {
     }
     const problem = await (word === '' || word === 'new' ? act($, word || 'press') : word === 'reload' ? reload($) : step($, word === 'back' ? -STEP : STEP))
 
-    return { text: problem || (word === 'reload' ? 'Loading it again.' : `Read aloud: ${latest.status}.`) }
+    return { text: problem || (word === 'reload' ? 'Loading it again.' : STANDS[latest.status]) }
   })
 
   on('ui.message', async ($, e, next) => {

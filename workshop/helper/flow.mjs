@@ -41,4 +41,10 @@ play([
   ['page A', 'set'], ['view A', 'set'], ['app A:Pause', 'set'], ['find', 'reading 0.00'],
   ['feed 2', 'set'], ['app A:Resume', 'set'], [700], ['find', 'paused 2.00 2.00 6'],
   ['app A:Read aloud', 'set'], ['find', 'idle 2.00 2.00 0'], ['press', 'reading 0.00 0.00 0 app=A:Pause'],
+  // Paused with the app's own button, and its button out of the page: with no button there at all, and with another reply's.
+  ['feed 10', 'set'], ['app A:Resume', 'set'], ['find', 'paused 10.00 10.00 6'], ['page ,', 'set'], ['find', 'none'], ['seek 3', 'paused 3.00 10.00 6'],
+  ['press', 'replaying 3.00 10.00 6'], ['press', 'paused 3'], ['page A', 'set'], ['seek 99', 'paused 10.00 10.00 6'], ['press', 'reading 10.00 10.00 0 app=A:Pause'],
+  ['app A:Resume', 'set'], ['find', 'paused 10.00 10.00 6'], ['page B', 'set'], ['view B', 'set'], ['find', 'paused 10.00 10.00 6 other'],
+  ['press', 'none 10.00 10.00 . far app=A:Resume'], ['start', 'none 10.00 10.00 . far app=A:Resume'], ['find', 'paused 10.00 10.00 6 other'],
+  ['seek 4', 'paused 4.00 10.00 6'], ['press', 'replaying 4.00 10.00 6'], ['newest', 'reading 0.00 0.00 0 app=B:Pause'],
 ])

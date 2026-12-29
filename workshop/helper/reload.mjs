@@ -1,6 +1,8 @@
 // A reply that is loaded whole is loaded again: the place and the old sound stay
 // until the new one is all there, and stay for good where that does not come.
 import { play } from './app.mjs'
+/** The helper says it right after its answer: it is there by the next one. */
+const isTold = (_, told) => told.includes('!kept') ? '' : 'the player was not told that the old one is kept'
 play([
   ['reload', 'none 0.00 0.00 0|idle 0.00 0.00 0'],
   ['press', 'reading .*app=A:Pause'], ['feed 10', 'set'],
@@ -21,7 +23,7 @@ play([
   ['reload', 'done 25.00 25.00 5'], ['feed 18', 'set'], ['app A:Read aloud', 'set'], ['later 6', 'set'], ['find', 'done 18.00 18.00 3'], ['find', 'done 18.00 18.00 3'],
   // Much shorter: it broke off, without a word from the app. The old one is kept.
   ['reload', 'done 18.00 18.00 5'], ['feed 8', 'set'], ['app A:Read aloud', 'set'], ['later 6', 'set'], ['find', 'done 18.00 18.00 3'],
-  ['resume', '.'], ['seek 99', 'done 18.00 18.00 3'],
+  ['resume', '.', isTold], ['seek 99', 'done 18.00 18.00 3'],
   // While it is heard: it goes on.
   ['seek 2', 'replaying 2.00 18.00 3'], ['reload', 'replaying 2.* 18.00 5 app=A:Pause'], ['feed 14', 'set'], ['find', 'replaying .* 18.00 5'],
   ['app A:Read aloud', 'set'], ['later 6', 'set'], ['find', 'replaying .* 14.00 3 app=A:Read aloud'], ['pause', 'paused'], ['seek 3', 'paused 3.00 14.00 3'],

@@ -6,7 +6,7 @@
 // at rest, as the newest reply has no buttons while it works.
 import os from 'node:os'
 process.env.MOD ??= process.argv[2] ?? `${os.homedir()}/.claude/dev-mods/${process.env.CLAUDE_CODE_SESSION_ID}/read-aloud-control`
-const { news } = await import('./stage/keep.mjs'), { run, scriptOf } = await import('./lib/helper.mjs')
+const { isKept, news } = await import('./stage/keep.mjs'), { run, scriptOf } = await import('./lib/helper.mjs')
 const said = await run(`
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
@@ -76,6 +76,9 @@ else { Say 'changed' "the newest reply's strip" 'no row is found above it' }
 `)
 const lines = said.split('\n').map(l => l.split(' | ')).filter(l => l.length === 3)
 for (const [how, what, why] of lines) console.log(how.padEnd(17), what + (why === '-' ? '' : ' — ' + why))
+// An error does not end the look: what came after it may still be right.
+const isBroken = !lines.length || said.includes('ERR ')
+if (isBroken) console.log('the look itself had an error; look once more:\n' + (said.split('\n').filter(l => l.startsWith('ERR')).join('\n') || said).slice(0, 800))
 // The helper's own look, once, up to the names. Nothing in it presses a button. It works alone: the players' helper is left out of it.
 const all = scriptOf(''), helper = all.slice(0, all.indexOf('function Push-Button(')).replaceAll('Get-Process no-such-app', 'Get-Process claude').replace('[Room]::Join()', '')
 const told = (await run(helper + "\n$scene = Read-Scene\nif ($scene.Last) { 'last ' + $script:isTail + ' ' + $script:lastKey } else { 'none' }" + (helper.includes('public class Reply {') ? "\nif ($scene.Last) { [Reply]::Mark($scene.Last); 'open ' + [Reply]::IsOpen((Get-AppWindow)) + ' ' + (-not [double]::IsNaN([Reply]::Down($scene.Last))) }" : '') + (helper.includes("static void Keep(") ? "\nif ($scene.Last) { [Reply]::Window = Get-AppWindow; [Reply]::Keep('x', $scene.Last); Start-Sleep -Milliseconds 1200; 'way ' + ([Reply]::Home('x') -ne '') + ' ' + [Reply]::IsAway('x') }" : ''))).split('\n')
@@ -87,7 +90,6 @@ if (open) { const isGood = open === 'open 1 True'; lines.push([isGood ? 'ok' : '
 // For "Go to reply". Never the name itself, and no link is opened.
 const way = told.findLast(l => l.startsWith("way "))
 if (way) { const isGood = way === "way True False"; lines.push([isGood ? "ok" : "changed"]); console.log((isGood ? "ok" : "changed").padEnd(17), "the way back to a conversation is known, and this one counts as open" + (isGood ? "" : " — " + way)) }
-const drawing = news()
+const drawing = isKept() ? news() : 'its copy could not be found, nothing was kept yet'
 console.log((drawing ? drawing.includes('could not') ? 'cannot tell now' : 'changed' : 'ok').padEnd(17), 'the drawing code the stage tests use' + (drawing ? ` — ${drawing}: node ${import.meta.dirname.replaceAll('\\', '/')}/stage/keep.mjs` : ''))
-if (!lines.length) console.log('the look itself failed:\n' + said.slice(0, 800))
-process.exit(!lines.length || lines.some(l => l[0] === 'changed') || drawing && !drawing.includes('could not') ? 1 : 0)
+process.exit(isBroken || lines.some(l => l[0] === 'changed') || drawing && !drawing.includes('could not') ? 1 : 0)

@@ -26,6 +26,8 @@ const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole'
     const at = shape.goalOf(size, 0, shape.thinOf(width)), all = shape.shapeOf({ width, pos: at, pull: 0, size, isTelling: false, isMoreOpen: false, isWhole: dots === 'none', isNewer, dots })
     const parts = [...all.spots, { key: 'line', ...all.line }, all.clock.w && { key: 'clock', ...all.clock }, all.time && { key: 'time', ...all.time }, dots !== 'failed' && all.dots.w && { key: 'dots', ...all.dots }].filter(Boolean)
     if (!all.spots.some(one => one.key === 'go')) bad.add('no "Go to reply" at ' + Math.round(width))
+    // Narrower there is no room for it beside a new reply in Minimum.
+    if (dots === 'failed' && (width >= 297 || !isNewer) && !all.spots.some(one => one.key === 'retry')) bad.add(`no "Try again" at ${Math.round(width)}, size ${size}${isNewer ? ', new' : ''}`)
     // The round end of the line is 7 to each side.
     if (dots === 'none' && all.line.x + all.line.w + 7 > all.spots.find(one => one.key === 'go').x - 3) bad.add(`the end of the line on "Go to reply" at ${Math.round(width)}, size ${size}`)
     parts.forEach((p, i) => { if (p.x < -0.1 || p.x + p.w > width + 0.1) bad.add(p.key + ' outside at ' + Math.round(width)); parts.slice(0, i).forEach(q => { if (over(p, q)) bad.add(`${p.key} over ${q.key} at ${Math.round(width)}, size ${size}, ${dots}${isNewer ? ', new' : ''}`) }) })
@@ -43,7 +45,7 @@ for (const [no, size] of shape.SIZES.entries()) {
   // The row under "More", at each width.
   if (no === 2) {
     const cut = []
-    for (const width of [1200, 860, 560, 550, 546, 500, 440, 340, 310, 300, 270]) {
+    for (const width of [1200, 860, 560, 550, 546, 500, 440, 340, 310, 300, 270, 262, 255, 240]) {
       await s.run(`wrap.style.width='${width}px'`); await s.give(states.long, { size }); await wait(80)
       const inner = Math.floor((await s.box())[2] / shape.CELL + 0.01) * shape.CELL
       const b = await s.box(), more = shape.shapeOf({ width: inner, pos: 2, pull: 0, size: 2, isTelling: false, isMoreOpen: cut.isOpen === true, isWhole: true, isNewer: true, dots: 'none' }).spots.find(one => one.key === 'more')

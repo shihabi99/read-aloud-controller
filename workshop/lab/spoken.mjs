@@ -6,7 +6,7 @@ import { is, end, limit } from '../lib/say.mjs'; import { open, wait } from './o
 limit(75)
 const d = await open(['msg_Z', 'msg_A']), { now } = d
 const reads = async (what, name) => { await d.heard(0.9, name); is(what, now.state === 'reading' && await d.from() === name, await d.from() + ' ' + now.words); await d.whole('from its first word, and it alone') }
-d.title('Claude answers, and the call says something about it'); d.tell('click msg_A'); await d.heard(0.8)
+d.title('Claude answers, and the call says something about it'); await d.click('msg_A'); await d.heard(0.8)
 d.tell('tail msg_B'); is('New reply lights up', await d.turn(), now.words)
 d.tell('spoken one'); d.tell('spoken two bare'); await wait(300); await d.look(); is('it stays lit', now.other === 'new', now.words)
 await d.act('newest'); await reads('New reply reads the written one', 'msg_B'); is('and goes dark', now.other !== 'new', now.words)

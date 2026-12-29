@@ -17,6 +17,6 @@ for (const [title, isHeld] of [['a held reply is loading', true], ['a reply is r
   await d.anew()
 }
 d.title('a replay stops for a call')
-await d.press(); await d.heard(0.8); d.tell('end'); await d.until(() => now.state === 'done'); await d.press(); await wait(300); d.tell('call on')
+await d.press(); await d.heard(4); d.tell('end'); await d.until(() => now.state === 'done'); await d.press(); await wait(300); d.tell('call on')
 is('it does not talk into it', await d.until(() => now.state === 'paused', 3), now.words)
 await d.end(); end()

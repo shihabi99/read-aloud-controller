@@ -16,6 +16,9 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | In a call a press is made again only after half a second with the old name on the button | A second press on one that was only slow would undo it. After three that come to nothing the player says that it is still read |
 | Play reads a reply anew from its beginning where the app has ended the paused reading, also far away | In a call the rest cannot be loaded unheard. The same as where the reply is in view. Saying "scroll to it" only sent the person to a button that reads it anew as well |
 | With another conversation open, no stop and start in a call | The player would have to open the other conversation by itself. Turning the app down would silence Claude in the call. So it says to press Go to reply |
+| A reply that is paused in the app, and whose button is out of the page, stays paused and keeps its place. Play says where it is, and starts no other reply. New reply still starts the one in view | Before, Play read another reply and threw the recording away (104). Going there by itself is only for a call, where nothing else would help |
+| Where a call begins while such a reply loads unheard, it is heard and shown as being read | It cannot be turned down in a call, and the page is not moved without a press. Shown as paused, nobody could stop it (103) |
+| Play at a place on the recording does not search the page first | Nothing is to be pressed there, and one waited half a second for nothing (114) |
 | **Go to reply** opens the conversation the reply is in, and presses nothing there | Asked for: to find the way back was work, and in a call one could not pause from elsewhere at all. It is lit also for a reply that is paused or over |
 | After Go to reply the player looks for 5 s whether the conversation has opened, and else says so | The app says nothing of a link that leads nowhere: it shows its start page. Its own files, which might tell what is archived, are not read: they are not ours, and may change |
 | A pause goes on loading | Asked for: "as YouTube does". The app cannot, so it reads on unheard |
@@ -32,7 +35,7 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | New reply is a button of its own, and never starts by itself | Before, the main button changed its meaning: people pressed it and heard something else |
 | **Ctrl+Shift+Space**, in every program | Asked for: one simple combination, not used in Claude. Space or the arrows alone would write into the message. While the player is hidden, the combination is free again |
 | **Ctrl+Shift+Alt+Left and Right** go back and forward 10 s, in every program | With fewer keys the arrows are taken: Alt goes back and forward in the app itself, Ctrl+Alt to the next pane, Ctrl+Shift marks words in every text. In VS Code this one marks a column of text, and does not while the player is shown |
-| Nothing is written to disk except on Save, and no words into the log | It is somebody's conversation |
+| No sound is written to disk except on Save, and no words into the log | It is somebody's conversation |
 
 ## Decisions about how it looks
 
@@ -50,6 +53,7 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 | Quiet main button, white on dark and dark on light, like the app's microphone button | An orange one was too loud. Orange is only for where the sound is |
 | Round line ends, and a circle that grows under the mouse | Square ones looked unfinished |
 | The time shows above the line under the mouse; the time on the left stays | Beside it, the numbers pushed each other |
+| In a very narrow player the time on the left gives way to "Try again"; under 297 pixels only one of New reply and "Try again" has room | A loading that failed needs a way on, and Play at the end of what is loaded tries again as well (129) |
 | Dots while it loads, a clear sign once all is there | Asked for more than once: one must see when the whole reply is there |
 | Plain words on buttons | "Read new", "Replay", "Load" were not understood |
 
@@ -59,10 +63,12 @@ to scroll there, and it cannot go back, jump, or change speed while it reads.
 - Loading faster than the app reads, or jumping to what was never read: the app sends
   the sound as it reads.
 - Changing the app's own files: never. An update would undo it, and it is not ours.
-- Several app windows with the same conversation, and other languages than English: not
-  built. Nobody needed them yet.
+- Several app windows (the player goes by the one in front, not by the one that reads), and
+  other languages than English: not built. Nobody needed them yet.
 - Not tested, only thought through: the computer going to sleep, the sound device
-  going away.
+  going away. Where another sound device is plugged in while a reply loads unheard, up to a
+  second of it may be heard: such a sound is looked for once a second, and looking all the time
+  would be a lot of work for something rare.
 
 ## Decisions about how it is built
 

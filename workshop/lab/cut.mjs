@@ -15,4 +15,7 @@ for (const [title, go] of [['its button changes, then the reading stops', async 
   const odd = await d.uneven(); is('with no hole', !odd.length, odd)
   await d.anew()
 }
+d.title('two conversations side by side: another microphone is free')
+await d.lab(`$t = (Get-Command Get-Scene).Definition; if ($t.Contains('& $script:quick')) { $t = $script:quick.ToString() }; $w = '$mic = [Array]::IndexOf('; if (-not $t.Contains($w)) { throw 'gone' }; Invoke-Expression ('function Get-Scene {' + $t.Replace($w, '$names += "Dictate"; ' + $w) + '}')`)
+await d.press(); await d.heard(1.3); d.tell('stop'); d.tell('mic busy'); is('the one in use counts: not shown as whole', await d.until(() => now.load === '2', 4), now.words)
 await d.end(); end()

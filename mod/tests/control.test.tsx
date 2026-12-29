@@ -11,8 +11,10 @@ const SITE = {
   },
 } as const
 
-/** `answers`: the helper's, in turn, or made from what it is asked; null for none. */
-const setUp = (on: On, answers: string[] | ((what: string) => string | null), stored: Record<string, unknown> = {}) => {
+/** `answers`: the helper's, in turn, or made from what it is asked; null for none.
+ *  `hangs`: so many helpers never take their script, nor the word to end. */
+const setUp = (on: On, answers: string[] | ((what: string) => string | null), stored: Record<string, unknown> = {}, hangs = 0) => {
+  let starts = 0
   const kept: Record<string, unknown> = { ...stored }
   on('store.get', (_, e) => ({ value: kept[e.key] }))
   on('store.set', (_, e) => { kept[e.key] = e.value; return { value: undefined } })
@@ -28,7 +30,7 @@ const setUp = (on: On, answers: string[] | ((what: string) => string | null), st
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   on('process.open', () => { opened.push('open'); return { value: { token: `child${opened.length}` } as never } })
-  on('process.end', (_, e) => { ended.push(String(e.token)); return { value: undefined } })
+  on('process.end', async (_, e) => { ended.push(String(e.token)); if (hangs) await new Promise(() => {}); return { value: undefined } })
   on('process.close', () => ({ value: undefined }))
   on('state.set', (_, e, next) => { written.push('set'); return next(e) })
   // What each helper has said and nobody has read yet; `null` as it ends.
@@ -38,16 +40,17 @@ const setUp = (on: On, answers: string[] | ((what: string) => string | null), st
     said.set(token, out)
     return out
   }
-  /** `from`: which helper says it, 1 for the first; else the newest. */
+  /** `from`: which helper says it, 1 for the first; else the newest. With ERR it is an error. */
   const say = (line: string | null, from = said.size) => {
     const out = outOf([...said.keys()][from - 1] ?? '')
     out.lines.push(line)
     out.wake()
   }
-  on('process.send', (_, e) => {
+  on('process.send', async (_, e) => {
     // The script itself has no answer, nor have these three.
     if (e.text.length > 500) {
       outOf(String(e.token))
+      if (starts++ < hangs) await new Promise(() => {})
       return { value: undefined }
     }
     const what = e.text.trim()
@@ -62,6 +65,7 @@ const setUp = (on: On, answers: string[] | ((what: string) => string | null), st
     const out = outOf(String(e.token))
     while (out.lines.length === 0) await new Promise<void>(resolve => { out.wake = resolve })
     const line = out.lines.shift()
+    if (line?.startsWith('ERR ')) return { value: { stream: 'stderr' as const, text: line.slice(4) } as never }
     return line === null ? { value: { exit: { code: 1 } } as never } : { value: { stream: 'stdout' as const, text: `${line}\r\n` } }
   })
   on('ui.toast', (_, e) => { toasts.push(e.text); return { value: undefined } as never })
@@ -71,6 +75,7 @@ const setUp = (on: On, answers: string[] | ((what: string) => string | null), st
 const COLUMNS = 100
 const CELL = 8.4
 const LOUD = '50'.repeat(120)
+const HELD_UP = 'The microphone is holding up the rest of this reply. It goes on loading once the microphone is off.'
 
 type Key = 'play' | 'back' | 'forward' | 'save' | 'speed' | 'new' | 'size' | 'reload' | 'go'
 // Where the buttons of the large player are, in pixels from its left end.
@@ -208,7 +213,7 @@ test('the shortcut says why nothing goes on while the microphone holds it up', a
   await clock.advance(100)
   say('!key')
   await clock.settle()
-  expect(toasts.length).toBe(1)
+  expect(toasts).toEqual([HELD_UP])
   await ui.unmount()
 })
 
@@ -244,7 +249,7 @@ test('while paused the rest goes on loading, and the end of a replay is taken in
 })
 
 test('a click on the line jumps there, and the player moves on by itself', async ($, on) => {
-  const { clock, sent } = setUp(on, what => (what === 'find' ? 'done 60.00 60.00 3' : what.startsWith('picture') ? 'picture ' + LOUD : 'replaying 30.00 60.00 3'))
+  const { clock, sent } = setUp(on, what => (what === 'find' ? 'done 60.00 60.00 3' : what.startsWith('picture') ? 'picture ' + LOUD : 'replaying 30.40 60.00 3'))
   const { ui, jump, shows } = await begin($)
   await clock.advance(100)
   await jump(0.5)
@@ -252,23 +257,28 @@ test('a click on the line jumps there, and the player moves on by itself', async
   expect(sent.slice(0, 2)).toEqual(['find', 'picture 120'])
   expect(Math.abs(Number(sent[2]?.slice(5)) - 30) < 0.5).toBe(true)
   await shows(/^0:30$/)
-  await pass(ui, 1100)
+  await pass(ui, 700)
   await shows(/^0:31$/)
   await ui.unmount()
 })
 
 test('a reply the microphone cut off is kept, and says why it waits', async ($, on) => {
-  const { clock, sent, toasts } = setUp(on, ['paused 9.00 9.00 2', 'paused 9.00 9.00 2', 'paused 9.00 9.50 5', 'replaying 9.00 10.00 5'])
+  const { clock, sent, toasts } = setUp(on, ['paused 9.00 9.00 2', 'paused 9.00 9.00 2', 'paused 9.00 9.00 5', 'paused 9.00 9.00 5', 'paused 9.00 9.50 5', 'replaying 9.00 10.00 5'])
   const { ui, press } = await begin($)
   await clock.advance(100)
   await press('play')
   await clock.settle()
-  expect(toasts.length).toBe(1)
+  expect(toasts).toEqual([HELD_UP])
   await clock.advance(1000)
   await press('play')
   await clock.settle()
-  expect(toasts.length).toBe(1)
-  expect(sent).toEqual(['find', 'resume', 'find', 'resume'])
+  expect(toasts.length).toBe(2)
+  expect(toasts[1]).toMatch(/^The rest is on its way/)
+  await clock.advance(1000)
+  await press('play')
+  await clock.settle()
+  expect(toasts.length).toBe(2)
+  expect(sent).toEqual(['find', 'resume', 'find', 'resume', 'find', 'resume'])
   await ui.unmount()
 })
 
@@ -314,7 +324,7 @@ test('it moves on by itself, with no redraw from here', async ($, on) => {
 })
 
 test('the speed button goes through the speeds and tells the helper', async ($, on) => {
-  const { clock, sent, toasts } = setUp(on, what => (what === 'find' ? 'done 60.00 60.00 3' : what === 'again' ? 'replaying 0.00 60.00 3' : 'picture ' + LOUD))
+  const { clock, sent, toasts } = setUp(on, what => (what === 'find' ? 'done 60.00 60.00 3' : what === 'again' ? 'replaying 2.40 60.00 3' : 'picture ' + LOUD))
   const { ui, press, shows } = await begin($)
   await clock.advance(100)
   await press('speed')
@@ -325,7 +335,7 @@ test('the speed button goes through the speeds and tells the helper', async ($, 
   expect(toasts).toEqual([])
   await press('play')
   await clock.settle()
-  await pass(ui, 2100)
+  await pass(ui, 500)
   await shows(/^0:03$/)
   await ui.unmount()
 })
@@ -387,7 +397,7 @@ test('Reload says why it does nothing', async ($, on) => {
   await clock.advance(15000)
   await press('reload')
   await clock.settle()
-  expect(toasts[1]).toBe('It is still loading. You can reload it once all of it is loaded.')
+  expect(toasts[1]).toBe('Not all of it is loaded yet. You can reload it once it is.')
   expect(sent.includes('reload')).toBe(false)
   answer = 'done 9.00 9.00 3'
   await clock.advance(1000)
@@ -399,7 +409,7 @@ test('Reload says why it does nothing', async ($, on) => {
 })
 
 test('Reload is grey while the app itself is paused, and typing it says why', async ($, on) => {
-  const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
+  const NOT_YET = 'Not all of it is loaded yet. You can reload it once it is.'
   let answer = 'paused 9.00 9.00 6'
   const { clock, sent, toasts } = setUp(on, () => answer)
   const { ui, press } = await begin($)
@@ -713,14 +723,14 @@ test('with the helper its recording is gone, and the player says so', async ($, 
 })
 
 test('a player drawn anew goes on where the sound is', async ($, on) => {
-  const { clock } = setUp(on, () => 'replaying 10.00 60.00 0')
+  const { clock } = setUp(on, () => 'replaying 10.70 60.00 0')
   const { ui } = await begin($)
   await clock.advance(100)
-  await pass(ui, 2200)
+  await pass(ui, 500)
   await ui.unmount()
   const again = await $.ui.mount(SITE)
   await again.resize({ columns: COLUMNS, rows: 8, in: 'bar' })
-  expect(await again.find({ type: 'Text', text: /^0:12$/, in: 'bar' })).toBeDefined()
+  expect(await again.find({ type: 'Text', text: /^0:11$/, in: 'bar' })).toBeDefined()
   await again.unmount()
 })
 
@@ -752,7 +762,7 @@ test('a press that leads to nothing is taken back, also as the picture of the so
 })
 
 test('two players of one session: each hears what became of its press', async ($, on) => {
-  const { clock, say } = setUp(on, what => (what === 'find' ? 'paused 5.00 60.00 0' : null))
+  const { clock, say } = setUp(on, what => (what === 'find' ? 'paused 5.70 60.00 0' : null))
   const { ui, press, shows } = await begin($)
   await clock.advance(100)
   const other = await $.ui.mount({ ...SITE, requestId: 'other' } as typeof SITE)
@@ -761,11 +771,11 @@ test('two players of one session: each hears what became of its press', async ($
   await clock.settle()
   for (const type of ['down', 'up'] as const) await other.pointer({ type, x: 50, y: 3, fine: { x: 50, y: ROW_Y / 20 }, button: 'left', in: 'bar' })
   await clock.settle()
-  say('= paused 5.00 60.00 0')
+  say('= paused 5.70 60.00 0')
   await clock.settle()
-  say('= paused 5.00 60.00 0')
+  say('= paused 5.70 60.00 0')
   await clock.settle()
-  await pass(ui, 1200)
+  await pass(ui, 500)
   await shows(/^0:05$/)
   await other.unmount()
   await ui.unmount()
@@ -876,19 +886,19 @@ test("a speed chosen in another conversation's player shows in this one, and is 
   await ui.unmount()
 })
 
-test('a press in a call that cannot reach the reply says why', async ($, on) => {
+test('a press that cannot reach the reply says why', async ($, on) => {
   let why = 'far'
   const { clock, toasts } = setUp(on, what => (what === 'pause' ? `none 9.00 9.00 0 ${why}` : 'reading 9.00 9.00 0'))
   const { ui, press } = await begin($)
   await clock.advance(100)
   await press('play')
   await clock.settle()
-  expect(toasts[0]).toBe('In a call the player needs the button under the reply, and could not get to it. Scroll to the reply, then press again.')
+  expect(toasts[0]).toBe('The player could not get to the button under this reply. Scroll to the reply, then press again.')
   why = 'elsewhere'
   await clock.advance(1000)
   await press('play')
   await clock.settle()
-  expect(toasts[1]).toBe('This reply is in another conversation. In a call it can only be stopped or started there: press Go to reply, then press again.')
+  expect(toasts[1]).toBe('This reply is in another conversation. Right now it can only be stopped or started there: press Go to reply, then press again.')
   await ui.unmount()
 })
 
@@ -965,4 +975,243 @@ test('/read-aloud go, with no reply there', async ($, on) => {
   await clock.advance(100)
   expect(JSON.stringify(await $.command.run({ command: 'read-aloud', args: 'go' } as never))).toContain('There is no reply to go to yet.')
   expect(sent).not.toContain('goto')
+})
+
+test('as Claude finishes a turn the helper is told, and is asked twice whether a new reply is there', async ($, on) => {
+  let isNew = false
+  const { clock, sent } = setUp(on, what => (what.startsWith('picture') ? 'picture ' + LOUD : 'done 9.00 9.00 3' + (isNew ? ' new' : '')))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await ui.redraw({ ...SITE.props, isWorking: true })
+  sent.length = 0
+  await clock.advance(5000)
+  expect(sent).toEqual([])
+  await ui.redraw({ ...SITE.props, isWorking: false })
+  await clock.settle()
+  expect(sent).toEqual(['turn'])
+  await clock.advance(1000)
+  expect(sent).toEqual(['turn', 'find'])
+  isNew = true
+  await clock.advance(3000)
+  expect(sent).toEqual(['turn', 'find', 'find'])
+  await press('new')
+  await clock.settle()
+  expect(sent.at(-1)).toBe('newest')
+  await ui.unmount()
+})
+
+test('a new helper is told the chosen speed before it is asked anything', async ($, on) => {
+  const { clock, say, told, opened } = setUp(on, () => 'paused 5.00 60.00 0', { speed: 1.5 })
+  const { ui } = await begin($)
+  await clock.advance(100)
+  expect(told.slice(0, 3)).toEqual(['speed 1.5', 'keys on', 'find'])
+  told.length = 0
+  say(null)
+  await clock.settle()
+  await clock.advance(15_000)
+  expect(opened.length).toBe(2)
+  expect(told.slice(0, 3)).toEqual(['speed 1.5', 'keys on', 'find'])
+  await ui.unmount()
+})
+
+test('a reply whose button stays out of the page for a minute is not shown as playing for ever', async ($, on) => {
+  let isGone = false
+  const { clock } = setUp(on, () => (isGone ? 'none 5.00 9.00 0' : 'reading 9.00 9.00 0'))
+  const { ui } = await begin($)
+  await clock.advance(100)
+  isGone = true
+  for (let i = 0; i < 58; i++) await clock.advance(1000)
+  expect(await isPlaying(ui)).toBe(true)
+  for (let i = 0; i < 3; i++) await clock.advance(1000)
+  expect(await isPlaying(ui)).toBe(false)
+  await ui.unmount()
+})
+
+test('a conversation taken up again begins without the reply of the one before', async ($, on) => {
+  let isGone = false
+  const { clock, sent } = setUp(on, what => (isGone ? 'none 0.00 0.00 0' : 'paused 45.00 45.00 0'))
+  const { ui, shows } = await begin($)
+  await clock.advance(100)
+  await shows(/^0:45$/)
+  isGone = true
+  await $.session.end({ reason: 'resume', sessionId: 'a', resume: { id: 'a' } } as never)
+  await clock.settle()
+  expect(sent).toContain('forget')
+  expect(await ui.find({ type: 'Text', text: /^0:45$/, in: 'bar' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a report from before a press takes nothing back', async ($, on) => {
+  const { clock, say } = setUp(on, what => (what === 'find' ? 'paused 5.00 60.00 0' : null))
+  const { ui, press, shows } = await begin($)
+  await clock.advance(100)
+  await press('play')
+  await clock.settle()
+  expect(await isPlaying(ui)).toBe(true)
+  // Another player's speed: it is drawn anew before the press is answered.
+  say('!speed 1.5')
+  await clock.settle()
+  await shows(/1\.5×/)
+  expect(await isPlaying(ui)).toBe(true)
+  say('= none 5.00 60.00 0')
+  await clock.settle()
+  expect(await isPlaying(ui)).toBe(false)
+  await ui.unmount()
+})
+
+test('a helper whose start hangs is given up too, and a new one started', async ($, on) => {
+  const { clock, toasts, opened, ended, sent } = setUp(on, () => 'paused 6.00 60.00 0', {}, 1)
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await clock.advance(20_000)
+  await clock.settle()
+  expect(ended.length).toBe(1)
+  await clock.advance(15_000)
+  expect(opened.length).toBe(2)
+  expect(sent.includes('find')).toBe(true)
+  await press('play')
+  await clock.settle()
+  expect(toasts).toEqual([])
+  await ui.unmount()
+})
+
+test('a helper shown again after its end listens for the shortcuts at once', async ($, on) => {
+  const { clock, say, opened, told } = setUp(on, () => 'idle 0.00 0.00 0')
+  const { ui } = await begin($)
+  await clock.advance(100)
+  await $.command.run({ command: 'read-aloud', args: 'hide' } as never)
+  say(null)
+  await clock.settle()
+  told.length = 0
+  await $.command.run({ command: 'read-aloud', args: 'show' } as never)
+  await clock.settle()
+  expect(opened.length).toBe(2)
+  expect(told[0]).toBe('keys on')
+  await ui.unmount()
+})
+
+test('a helper that cannot start: the player says the reason, not the end of the error', async ($, on) => {
+  const { clock, toasts, say } = setUp(on, () => null)
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await press('play')
+  const reason = 'Cannot invoke method. Method invocation is supported only on core types in this language mode.'
+  for (let i = 0; i < 2; i++) {
+    say(`ERR ${reason}\r\nAt line:1 char:68\r\n+ ${'... the line itself '.repeat(20)}\r\n+ ~~~~~`)
+    say(null)
+    await clock.settle()
+  }
+  expect(toasts[0]).toBe('Read aloud could not be controlled: ' + reason)
+  await ui.unmount()
+})
+
+test('what a helper complained of before is not given as the reason of its end', async ($, on) => {
+  let isDeaf = false
+  const { clock, toasts, say } = setUp(on, () => (isDeaf ? null : 'paused 6.00 60.00 0'))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  say('ERR An old complaint of no harm.')
+  await clock.settle()
+  await clock.advance(15_000)
+  isDeaf = true
+  await press('play')
+  await clock.settle()
+  say('ERR The real reason.\r\nAt line:1 char:1')
+  say(null)
+  await clock.settle()
+  expect(toasts).toEqual(['Read aloud could not be controlled: The real reason.'])
+  await ui.unmount()
+})
+
+test('a reload typed while the microphone holds up the first loading says so', async ($, on) => {
+  let answer = 'paused 5.00 9.00 2'
+  const { clock } = setUp(on, what => (what.startsWith('picture') ? 'picture ' + LOUD : what === 'reload' ? 'paused 5.00 9.00 2' : answer))
+  const { ui } = await begin($)
+  await clock.advance(100)
+  const typed: any = await $.command.run({ command: 'read-aloud', args: 'reload' } as never)
+  expect(typed.text).toBe(HELD_UP)
+  // A whole one is loaded again, once the microphone is off.
+  answer = 'done 9.00 9.00 3'
+  await clock.advance(1000)
+  const again: any = await $.command.run({ command: 'read-aloud', args: 'reload' } as never)
+  expect(again.text).toBe('Loading it again.')
+  await ui.unmount()
+})
+
+test('Save says it plainly where the sound went with its conversation, and where a part may be missing', async ($, on) => {
+  let find = 'done 20.00 20.00 3'
+  const { clock, toasts } = setUp(on, what => (what === 'find' ? find : what === 'save' ? 'none 0.00 0.00 0' : 'picture ' + LOUD))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await press('save')
+  await clock.settle()
+  expect(toasts).toEqual(['The sound is gone: the conversation that kept it was closed.'])
+  find = 'idle 5.00 9.00 0'
+  await clock.advance(15_000)
+  await press('save')
+  await clock.settle()
+  expect(toasts[1]).toBe('A part of it may be missing. Press Reload: once all of it is loaded you can save it.')
+  await ui.unmount()
+})
+
+for (const [what, answer] of [['read on', 'reading 1800.00 1800.00 0'], ['loaded on', 'paused 900.00 1800.00 1']] as const) {
+  test(`a reply longer than the recording can hold, ${what}: the time stands, and nothing is drawn again`, async ($, on) => {
+    const { clock, written } = setUp(on, () => answer)
+    const { ui, shows } = await begin($)
+    await clock.advance(100)
+    const before = written.length
+    await pass(ui, 1300)
+    await shows(/^30:00$/)
+    await clock.advance(5000)
+    expect(written.length).toBe(before)
+    await ui.unmount()
+  })
+}
+
+test('forward at the end says why it does nothing, pressed, typed and by the shortcut', async ($, on) => {
+  const { clock, sent, toasts, say } = setUp(on, () => 'done 60.00 60.00 0')
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await press('forward')
+  await clock.settle()
+  const words = 'You are at the end of what is loaded.'
+  expect(toasts).toEqual([words])
+  expect(sent).toEqual(['find'])
+  say('!forward')
+  await clock.settle()
+  expect(toasts).toEqual([words, words])
+  const typed: any = await $.command.run({ command: 'read-aloud', args: 'forward' } as never)
+  expect(typed.text).toBe(words)
+  await ui.unmount()
+})
+
+for (const from of ['replaying', 'paused']) {
+  test(`play right after a jump to the end plays a reply again that is over but not whole, ${from}`, async ($, on) => {
+    const { clock, sent, say } = setUp(on, what => (what === 'find' ? `${from} 55.00 60.00 0` : null))
+    const { ui, press } = await begin($)
+    await clock.advance(100)
+    await press('forward')
+    await press('play')
+    await clock.settle()
+    say('= done 60.00 60.00 0')
+    await clock.settle()
+    expect(sent.map(near)).toEqual(['find', 'seek 60', 'again'])
+    say('= replaying 0.00 60.00 0')
+    await clock.settle()
+    await ui.unmount()
+  })
+}
+
+test('/read-aloud says in plain words how things stand', async ($, on) => {
+  let answer = 'reading 5.00 5.00 0'
+  const { clock } = setUp(on, () => answer)
+  const { ui } = await begin($)
+  await clock.advance(100)
+  const typed = async () => ((await $.command.run({ command: 'read-aloud', args: '' } as never)) as any).text
+  expect(await typed()).toBe('The reply is being read.')
+  answer = 'paused 5.00 9.00 1'
+  expect(await typed()).toBe('The reply is paused.')
+  answer = 'idle 0.00 0.00 0'
+  expect(await typed()).toBe('Nothing is being read.')
+  await ui.unmount()
 })

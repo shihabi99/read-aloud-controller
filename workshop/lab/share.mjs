@@ -7,10 +7,12 @@ const one = await open(['msg_Z', 'msg_A'], { name: '1: ' })
 const [two, three] = await Promise.all([open([], { page: one.page, name: '2: ' }), open([], { page: one.page, name: '3: ' })]), all = [one, two, three]
 const show = async (what, ok) => is(what, await one.until(() => all.every(ok), 2.5), all.map(p => p.now.words))
 const n = one.page.said.length
-one.tell('click msg_A'); await one.heard(1.2)
+await one.click('msg_A'); await one.heard(1.2)
 await show('all follow', p => p.now.state === 'reading')
 await one.act('press'); await show('paused by the shortcut in one: all show it, and that it loads on', p => p.now.state === 'paused' && p.now.load === '1')
-await wait(1500)
+let loud = 0, looks = 0
+for (const t = performance.now(); performance.now() - t < 1500; looks++) { if (await one.volume() > 0.5) loud++; await wait(25) }
+is('and never heard for a moment', looks > 10 && !loud, `${loud} of ${looks} looks`)
 await two.act('resume'); await show('let on in the second: all show it', p => p.now.state === 'replaying')
 await wait(700)
 await three.act('pause'); await show('paused in the third: the loading goes on', p => p.now.state === 'paused' && p.now.load === '1')
