@@ -35,7 +35,11 @@ const WAVE_MS = 1600
 const WARN = 'error'
 
 /** As wide as "More": "Less" stands in the same place, and the dots beside it stay. */
-const MORE_WIDE = 36
+const MORE_WIDE = 40
+/** The app draws words a pixel too low: they are raised by one, the signs beside them stay. */
+const RAISE = 1
+/** The edge around the circle on the line, to each side. */
+const RIM = 2
 
 const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry', 'reload', 'go'] as const
 
@@ -471,7 +475,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const words: Record<Exclude<Key, 'line'>, string> = {
     play: '', save: thin ? '' : 'Save', back: '10 s', forward: '10 s', new: thin || shape.drop > 0.5 ? 'New' : 'New reply',
     speed: thin && !(live.isMore && width >= ROOMY) ? `${speed}×` : `Speed ${speed}×`,
-    more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', reload: thin ? '' : 'Reload', go: thin ? '' : 'Go to reply', retry: shape.thin === 2 ? '' : 'Try again',
+    more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', reload: thin ? '' : 'Reload', go: thin || shape.drop > 0.08 ? '' : 'Go to reply', retry: shape.thin === 2 ? '' : 'Try again',
   }
   const isWideMore = live.isMore && shape.drop > 0.9 && width >= ROOMY
   if (isWideMore) {
@@ -488,9 +492,9 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
 
   // Every sign in both its colors is there all along, and one of them shown: a
   // newly loaded drawing would blink.
-  const draw = (sign: Sign, isGrey: boolean, wide: number, isThere = true, name = '') =>
+  const draw = (sign: Sign, isGrey: boolean, wide: number, isThere = true, name = '', drop = 0) =>
     (['text', 'off'] as const).map(ink => (
-      <Box display={isThere && (ink === 'off') === isGrey ? 'flex' : 'none'} flexShrink={0}>
+      <Box display={isThere && (ink === 'off') === isGrey ? 'flex' : 'none'} flexShrink={0} marginTop={drop / ROW}>
         <Svg source={signOf(sign, ink)} alt={name} width={wide} height={wide} />
       </Box>
     ))
@@ -504,18 +508,24 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     const edge = (key === 'new' && player.isNewer) || (key === 'go' && player.isAway) ? ORANGE : key === 'retry' ? WARN : (key === 'size' && live.hold) || (key === 'speed' && live.notch) ? ORANGE : NOTHING
     const sign = signs[key]
     const word = words[key]
+    // Room below the word raises it by half of that; the signs are put down again by as much.
+    const lift = word === '' ? 0 : 2 * RAISE
+    // Sign and word begin at the same place in both rows. "Size" keeps it in Minimum too: it does not jump while pulled.
+    // The sign of "Go to reply" stays at the left too, as its button shrinks to it: 5.5 is its middle there.
+    const isLeft = !thin && (key === 'size' || key === 'go' || (shape.drop < 0.5 && (key === 'new' || key === 'reload')))
+    const inset = !isLeft ? 0 : key === 'go' ? 9.5 - 4 * shape.drop : key === 'new' ? 13 : 6
     const text = word !== '' && (
       <Text weight="medium" wrap="clip" {...(isGrey ? { color: OFF } : key === 'retry' ? { color: WARN } : {})}>{word}</Text>
     )
 
     return (
-      <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} alignItems="center" justifyContent="center" gap={6 / CELL} overflow="hidden">
+      <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} paddingBottom={lift / ROW} paddingLeft={inset / CELL} alignItems="center" justifyContent={isLeft ? 'flex-start' : 'center'} gap={6 / CELL} overflow="hidden">
         {key === 'play' && (['play', 'pause'] as const).map(one => draw(one, isGrey, Math.round(r.h * 0.64), (one === 'pause') === now.isPlaying, one === 'pause' ? 'Pause the reply' : 'Play the reply'))}
-        {key === 'new' && <Box display={r.w < 40 ? 'none' : 'flex'} width={8 / CELL} height={8 / ROW} flexShrink={0} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
+        {key === 'new' && <Box display={r.w < 50 ? 'none' : 'flex'} width={8 / CELL} height={8 / ROW} flexShrink={0} marginTop={lift / ROW} marginX={(isLeft ? 3.5 : 0) / CELL} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
         {key === 'retry' && shape.thin === 2 && <Svg source={signOf('retry', 'warn')} alt="Try again" width={14} height={14} />}
-        {sign && key !== 'forward' && draw(sign, isGrey, 15, true, word === '' ? names[key] : '')}
-        {key === 'more' && text ? <Box width={MORE_WIDE / CELL} flexShrink={0}>{text}</Box> : text}
-        {sign && key === 'forward' && draw(sign, isGrey, 15)}
+        {sign && key !== 'forward' && draw(sign, isGrey, 15, true, word === '' ? names[key] : '', lift)}
+        {key === 'more' && text ? <Box width={MORE_WIDE / CELL} flexShrink={0} justifyContent="center">{text}</Box> : text}
+        {sign && key === 'forward' && draw(sign, isGrey, 15, true, '', lift)}
       </Box>
     )
   }
@@ -524,16 +534,20 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const { line, lineHigh } = shape
   const mid = line.y + line.h / 2
   const count = Math.max(10, Math.min(120, Math.round(line.w / 6.2)))
+  const dot = shape.dotSize + 2 * RIM + live.grow
   const drawnLine = shape.isPicture
     ? barsOf(player.levels, count).map((level, i) => {
         const high = Math.max(3, line.h * (0.08 + 0.92 * level) * shape.flat)
-        return pill({ x: line.x + (i * (line.w - 3)) / (count - 1), y: mid - high / 2, w: 3, h: high }, (i + 0.5) / count <= share ? ORANGE : LOADED)
+        const x = line.x + (i * (line.w - 3)) / (count - 1)
+        // The bars keep clear of the circle.
+        const isClear = !now.has || Math.abs(x + 1.5 - line.x - share * line.w) > dot / 2 + 3
+        return pill({ x, y: mid - high / 2, w: 3, h: high }, (i + 0.5) / count <= share ? ORANGE : LOADED, isClear)
       })
     : [
         pill({ x: line.x, y: mid - lineHigh / 2, w: line.w, h: lineHigh }, now.has ? LOADED : TRACK),
         pill({ x: line.x, y: mid - lineHigh / 2, w: Math.max(lineHigh, line.w * share), h: lineHigh }, ORANGE, share > 0),
       ]
-  const dot = shape.dotSize + live.grow
+  const circle = (wide: number) => ({ x: line.x + share * line.w - wide / 2, y: mid - wide / 2, w: wide, h: wide })
   const tip = !now.has ? null : spotted !== null ? share : live.hover === 'line' ? live.look : null
   const tipWords = tip === null ? '' : time(tip * now.total)
   const tipWide = 14 + tipWords.length * 7.2
@@ -546,12 +560,13 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
 
   return (
     <Box position="relative" width={surface.columns} height={shape.height / ROW} flexShrink={0}>
-      <Box {...place(shape.clock)} display={shape.clock.w ? 'flex' : 'none'} alignItems="center">
+      <Box {...place({ ...shape.clock, y: shape.clock.y - RAISE })} display={shape.clock.w ? 'flex' : 'none'} alignItems="center">
         <Text weight="medium" tabular wrap="clip">{time(shown)}</Text>
       </Box>
       <Box position="absolute" left={0} top={0} width={0} height={0}>{drawnLine}</Box>
-      {pill({ x: line.x + share * line.w - dot / 2, y: mid - dot / 2, w: dot, h: dot }, ORANGE, now.has)}
-      <Box {...place({ x: tipLeft, y: mid - (shape.dotSize + 5) / 2 - TIP, w: tipWide, h: TIP })} display={tip !== null ? 'flex' : 'none'} borderStyle="single" borderColor={NOTHING} backgroundColor={DEEP} padding={0} alignItems="center" justifyContent="center">
+      {pill(circle(dot), 'text', now.has)}
+      {pill(circle(dot - 2 * RIM), ORANGE, now.has)}
+      <Box {...place({ x: tipLeft, y: mid - (shape.dotSize + 2 * RIM + 4) / 2 - TIP, w: tipWide, h: TIP })} display={tip !== null ? 'flex' : 'none'} borderStyle="single" borderColor={NOTHING} backgroundColor={DEEP} padding={0} alignItems="center" justifyContent="center">
         <Text color="#ffffff" weight="semibold" size="caption" tabular wrap="clip">{tipWords}</Text>
       </Box>
       <Box {...place(dots)} display={isDotted ? 'flex' : 'none'}>
@@ -566,7 +581,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
           <Svg source={signOf('mic', 'dim')} alt="Loading waits for the microphone" width={16} height={16} />
         </Box>
       </Box>
-      <Box {...place(shape.time ?? shape.clock)} display={shape.time ? 'flex' : 'none'} borderStyle="single" borderColor={isWhole ? ORANGE : NOTHING} backgroundColor={isWhole ? '#d977572e' : NOTHING} padding={0} alignItems="center" justifyContent="center">
+      <Box {...place(shape.time ?? shape.clock)} display={shape.time ? 'flex' : 'none'} borderStyle="single" borderColor={isWhole ? ORANGE : NOTHING} backgroundColor={isWhole ? '#d977572e' : NOTHING} padding={0} paddingBottom={(2 * RAISE) / ROW} alignItems="center" justifyContent="center">
         <Text weight="medium" tabular wrap="clip" dimColor={!isWhole}>{time(now.total)}</Text>
       </Box>
       {/* Under the button, not in it: there it would lie over the words. */}
@@ -577,7 +592,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       {sign && (
         <Box {...place(sign)} borderStyle="single" borderColor={sign.isNext ? ORANGE : DEEP} padding={0} overflow="hidden" alignItems="center" justifyContent="center">
           <Box position="absolute" left={0} top={0} width={(sign.w * sign.fill) / CELL} height={HIGH / ROW} backgroundColor={sign.isNext ? '#d9775773' : DEEP} />
-          <Box position="absolute" left={0} top={0} width={(sign.w - 2) / CELL} height={(HIGH - 2) / ROW} alignItems="center" justifyContent="center">
+          <Box position="absolute" left={0} top={-RAISE / ROW} width={(sign.w - 2) / CELL} height={(HIGH - 2) / ROW} alignItems="center" justifyContent="center">
             <Text weight="semibold" wrap="clip" {...(sign.isNext ? {} : { color: '#ffffff' })}>{sign.name}</Text>
           </Box>
         </Box>

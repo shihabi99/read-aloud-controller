@@ -94,6 +94,8 @@ button changed, or another conversation was opened.
   "Stop" too.
 - Asked what lies at a place (`FromPoint`), the app may answer only roughly the first time,
   and rightly a moment later.
+- Spacing up and down (`marginTop`, `paddingBottom`) counts in half rows of 10 pixels around the
+  player, but in whole rows of 20 inside it (measured on the app's own drawing code, 0.27.0).
 - Rows far out of view are not in the page. While Claude works, the newest reply has no
   buttons at all.
 - **A press moves the page** (seen on a page of our own in Edge, which is built on the same

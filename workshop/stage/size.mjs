@@ -39,6 +39,12 @@ await s.move(mx, my); await s.press(mx, my)
 for (let i = 1; i <= 30; i++) { await s.pull(mx, my - i); await wait(8) }
 const up = await s.high()
 await s.release(mx, my - 30)
+// Held halfway the picture stays as it is: no word is cut off there.
+await settle(MINIMUM); await s.press(mx, my)
+const cuts = []
+for (const far of [20, 26, 32, 36, 40, 43]) { await s.pull(mx, my - far); await wait(350); const cut = await s.run(`words().filter(e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect().right>e.closest('div').getBoundingClientRect().right+.8}).map(e=>e.textContent).join()`); if (cut) cuts.push(far + ': ' + cut) }
+is('held halfway from Minimum: no word cut off', !cuts.length, cuts)
+await s.pull(mx, my); await s.release(mx, my)
 is('pulled a little and let go: back again', up > MINIMUM && (await settle(MINIMUM)) === MINIMUM && !(await s.acts()).length, up)
 await s.press(mx, my); await s.pull(mx, my - 50); await s.pull(mx, my - 100); await s.release(mx, my - 100)
 same('a far pull goes over two sizes', await settle(LARGE), LARGE)

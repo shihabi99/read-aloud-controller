@@ -7,7 +7,7 @@ or save a reply as a sound file.
 ![The player: a picture of the sound with the current and the total time, and buttons for Go to reply, Reload, Save, Speed, back 10 seconds, pause, forward 10 seconds, New reply and Size](docs/pictures/player.png)
 
 - **Works on:** Windows, with the Claude desktop app in English. It does not work on a Mac.
-- **Version 0.26.0**, made and tried with Claude Code 2.1.358.
+- **Version 0.27.0**, made and tried with Claude Code 2.1.358.
 - **This is an early version.** So far it has been tried on one computer, with Windows 11. An
   update of the Claude app can stop it working until the player is updated too. If something
   goes wrong, please [report it](#report-a-problem).
@@ -58,7 +58,7 @@ updates](#automatic-updates) once.
 | **10 s** | Back or forward 10 seconds |
 | **Speed** | Click for the next speed, from 0.75× to 2×. Or hold it and move the mouse: up or right is faster, down or left is slower |
 | **New reply** | Lights up when Claude has written something new. Click it to hear it |
-| **Go to reply** | Lights up when the reply you hear is in another conversation. Click it to open that conversation. It does not scroll to the reply |
+| **Go to reply** | Lights up when the reply you hear is in another conversation. Click it to open that conversation. It does not scroll to the reply. In the size Minimum it is only a sign: a circle with a dot in it |
 | **Reload** | Loads the reply again, if its sound came out wrong. Your place in it stays |
 | **Save** | Puts the reply into your Downloads folder as a sound file |
 | **Size** | Click for the next size: Large, Small or Minimum. Or hold it and move the mouse: down is smaller, up is larger |

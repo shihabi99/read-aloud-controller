@@ -1,10 +1,10 @@
-// The line: the time above it, a jump by click and by pulling, at each size.
+// The line: the time above it (it may reach into the edge the app leaves above the player), a jump by click and by pulling, at each size.
 import { is, end, limit, near, wait } from '../lib/say.mjs'
 import { open, player, shape } from './open.mjs'
 limit(40)
 const now = { status: 'paused', at: 24, total: 94, load: 'whole' }
 const seconds = t => { const [m, s] = t.split(':').map(Number); return m * 60 + s }
-const TIP = `(()=>{const e=words().find(e=>getComputedStyle(e).fontSize==='12px');if(!e)return 'null';const p=e.parentElement,r=p.getBoundingClientRect(),B=root().getBoundingClientRect(),c=getComputedStyle(e);const hit=words().filter(o=>o!==e).some(o=>{const q=o.getBoundingClientRect();return q.left<r.right&&r.left<q.right&&q.top+4<r.bottom&&r.top<q.bottom-4});return JSON.stringify({text:e.textContent,x:r.x+r.width/2,isIn:r.left>=B.left-.6&&r.right<=B.right+.6&&r.top>=B.top-.6,hit,color:c.color,back:getComputedStyle(p).backgroundColor})})()`
+const TIP = `(()=>{const e=words().find(e=>getComputedStyle(e).fontSize==='12px');if(!e)return 'null';const p=e.parentElement,r=p.getBoundingClientRect(),B=root().getBoundingClientRect(),c=getComputedStyle(e);const hit=words().filter(o=>o!==e).some(o=>{const q=o.getBoundingClientRect();return q.left<r.right&&r.left<q.right&&q.top+4<r.bottom&&r.top<q.bottom-4});return JSON.stringify({text:e.textContent,x:r.x+r.width/2,isIn:r.left>=B.left-.6&&r.right<=B.right+.6&&r.top>=B.top-1.1,hit,color:c.color,back:getComputedStyle(p).backgroundColor})})()`
 for (const [no, size] of shape.SIZES.entries()) {
   const s = await open(player(now, { size })), line = await s.part('line', no), tip = async () => JSON.parse(await s.run(TIP))
   for (const share of [0.01, 0.5, 0.99]) {

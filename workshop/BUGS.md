@@ -154,6 +154,11 @@ Tests are files of this folder (lab/tail is lab/tail.mjs); mod tests are in cont
 | 146 | (found in a review, then shown on the stand-in; never reported) In a call a reply ends just as Pause is pressed: the press started it anew | the button said "Read aloud" again by the time it was pressed. Now it is asked for its name before each press | lab/untold (in a call) |
 | 147 | (found in the review of 0.26.0, before it was given to anybody) A reply waits for the microphone, and another one is started by hand and over before the player looks: the rest of the first was read by the app but not recorded | the recording begun for the other one was left over, and took in all that came. Now it goes where a reply is loaded again | lab/linger |
 | 148 | (found in the review of 0.26.0, before it was given to anybody) The app gives up a paused reply just as Play is pressed: the half was called whole, and could be saved | since 146 nothing is pressed then, but it was noted as let go on. Now it stays noted as paused | lab/linger (given up) |
+| 149 | In Small "Go to reply" nearly touches "New reply" | the two rows were 66 high together, and the buttons stood partly above one another with different widths. Now Small is 74 high | stage/looks (at every width: 8 apart at least, equally wide) |
+| 150 | Words sit too low in their buttons, and boxes with an edge are not equally high | the app draws words a little below the middle; the heights were 22, 20 and 28. Now words are raised by 1, and all boxes are 26 high | stage/looks (words raised by 1, not equally high) |
+| 151 | "More" is cut off at its e | it had 36 pixels, and the app's letters need more on some computers. Now 40 | stage/looks (no word at a border) |
+| 152 | (found while building 0.27.0, before it was given to anybody) In the narrowest window, with a new reply waiting, the circle at the end of the line lay 4 pixels over "New" | with its new edge the circle is larger. "New" is a little narrower there | stage/looks (the circle at the end of the line) |
+| 153 | (found by a review of 0.27.0, before it was given to anybody) Size held and pulled up from Minimum: "Go to reply" was cut off | its button shrinks to the sign, and its words stayed until halfway. Now they go as soon as it shrinks | stage/size (held halfway from Minimum) |
 
 ## What the review of 29 December left
 
@@ -163,5 +168,9 @@ All that stood here was looked up for 0.26.0. What was real is in the table. Kno
 - Another sound device plugged in while a reply loads unheard: up to a second may be heard.
 - "Try again" is not shown in Minimum under 297 pixels while a new reply waits; Play at the end
   of what is loaded tries again there too.
+- In a player under 241 pixels, with no new reply waiting, neither the dots nor the sign of the
+  microphone are shown while it loads: the design leaves that room to the line (0.27.0).
+- "Try again" moves aside and back as the player glides between Small and Minimum, at 400 to 439
+  and 622 to 677 pixels. At rest it stands still.
 - lab/slip was bad once in 12 runs with 0.25.0: the recording was replaced by a short one. The
   cause is not known; it did not come again.

@@ -12,14 +12,14 @@ const LOOK = `window.look=()=>{const c=root(),B=c.getBoundingClientRect(),out=[]
   for(const e of c.querySelectorAll('div')){if(e.children.length||e.textContent)continue;const r=e.getBoundingClientRect();if(r.width<2||r.height<2||getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')continue;if(isOut(r))out.push('a pill outside');for(const [a,q,own] of boxes)if(!own.contains(e)&&over(r,q))out.push('a pill over '+a)}
   return JSON.stringify([...new Set(out)])}`
 const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole', isNewer: true, isAway: true, speed: 1.25 }, live: { status: 'reading', at: 61, total: 61, load: 'none', isAway: true }, failed: { status: 'paused', at: 700, total: 754, load: 'failed', speed: 1.75 }, mic: { status: 'paused', load: 'waits' }, rest: { status: 'idle', at: 0, total: 0, load: 'none' }, again: { status: 'paused', at: 700, total: 754, load: 'again', speed: 1.25 } }
-// Where the parts are, reckoned at every width: none over another, and all buttons but "New"
-// in Minimum where they were before "Go to reply" came (0.24.15).
+// Where the parts are, reckoned at every width: none over another, and the buttons
+// where the design of 0.27.0 has them.
 {
-  const WERE = { 210: { more: 136, size: 176 }, 336: { more: 262, size: 302 }, 411.6: { reload: 383.6, back: 111.8, play: 189.8, forward: 239.8, new: 315.6, size: 377.6 }, 630: { reload: 546, save: 0, speed: 76, back: 206, play: 299, forward: 358, new: 452, size: 560 } }
+  const WERE = { 210: { more: 136, size: 176 }, 336: { more: 262, size: 302 }, 411.6: { go: 343.6, reload: 377.6, back: 119.8, play: 189.8, forward: 237.8, new: 309.6, size: 377.6 }, 630: { go: 422, reload: 546, save: 0, speed: 76, back: 215, play: 299, forward: 355, new: 422, size: 546 }, 831.6: { go: 623.6, new: 623.6, reload: 747.6, size: 747.6 } }
   for (const [width, were] of Object.entries(WERE)) {
     const all = shape.shapeOf({ width: +width, pos: width < 400 ? 2 : 0, pull: 0, size: width < 400 ? 2 : 0, isTelling: false, isMoreOpen: false, isWhole: true, isNewer: false, dots: 'none' }).spots
     const moved = Object.entries(were).filter(([key, x]) => Math.abs((all.find(one => one.key === key)?.x ?? -99) - x) > 0.01)
-    is(`at ${width} the other buttons stand where they stood`, !moved.length, moved.map(([key]) => key + ' ' + all.find(one => one.key === key)?.x).join())
+    is(`at ${width} the buttons stand where the design has them`, !moved.length, moved.map(([key]) => key + ' ' + all.find(one => one.key === key)?.x).join())
   }
   const bad = new Set(), over = (p, q) => p.x < q.x + q.w - 0.8 && q.x < p.x + p.w - 0.8 && p.y < q.y + q.h - 0.8 && q.y < p.y + p.h - 0.8
   for (let width = 210; width <= 1200; width += shape.CELL) for (const size of [0, 1, 2]) for (const isNewer of [false, true]) for (const dots of ['none', 'moving', 'waits', 'failed']) {
@@ -28,8 +28,14 @@ const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole'
     if (!all.spots.some(one => one.key === 'go')) bad.add('no "Go to reply" at ' + Math.round(width))
     // Narrower there is no room for it beside a new reply in Minimum.
     if (dots === 'failed' && (width >= 297 || !isNewer) && !all.spots.some(one => one.key === 'retry')) bad.add(`no "Try again" at ${Math.round(width)}, size ${size}${isNewer ? ', new' : ''}`)
-    // The round end of the line is 7 to each side.
-    if (dots === 'none' && all.line.x + all.line.w + 7 > all.spots.find(one => one.key === 'go').x - 3) bad.add(`the end of the line on "Go to reply" at ${Math.round(width)}, size ${size}`)
+    // The circle, with its edge of 2, at the end of the line: clear of what stands there.
+    const next = Math.min(...parts.filter(p => p.key !== 'line' && p.x >= all.line.x + all.line.w - 1 && p.y < all.line.y + all.line.h && p.y + p.h > all.line.y).map(p => p.x))
+    if (all.line.x + all.line.w + all.dotSize / 2 + 2 > next + 0.1) bad.add(`the circle at the end of the line on the next part at ${Math.round(width)}, size ${size}, ${dots}${isNewer ? ', new' : ''}`)
+    // What has an edge is equally high, and "Go to reply" and "New reply" are clearly apart.
+    if (all.spots.some(one => ['go', 'new', 'reload', 'retry'].includes(one.key) && one.h !== 26) || (all.time && all.time.h !== 26)) bad.add('not equally high at ' + Math.round(width))
+    const go = all.spots.find(one => one.key === 'go'), fresh = all.spots.find(one => one.key === 'new')
+    if (fresh && fresh.y > go.y + 1 && fresh.y - go.y - go.h < 8) bad.add(`"Go to reply" and "New reply" ${fresh.y - go.y - go.h} apart at ${Math.round(width)}, size ${size}`)
+    if (fresh && fresh.y > go.y + 1 && width >= 622 && fresh.w !== go.w) bad.add('"Go to reply" and "New reply" not equally wide at ' + Math.round(width))
     parts.forEach((p, i) => { if (p.x < -0.1 || p.x + p.w > width + 0.1) bad.add(p.key + ' outside at ' + Math.round(width)); parts.slice(0, i).forEach(q => { if (over(p, q)) bad.add(`${p.key} over ${q.key} at ${Math.round(width)}, size ${size}, ${dots}${isNewer ? ', new' : ''}`) }) })
   }
   is('at every width, size and state: no part over another or outside', !bad.size, [...bad].slice(0, 8).join(' / '))
@@ -62,6 +68,15 @@ for (const [no, size] of shape.SIZES.entries()) {
     // The 8 below are the app's own, down to the message box.
     const [above, high, below, scrolls] = JSON.parse(await s.run(`(()=>{const b=band.getBoundingClientRect(),r=root().getBoundingClientRect();return JSON.stringify([r.y-b.y,r.height,b.bottom-r.bottom,site.scrollHeight-site.clientHeight].map(Math.round))})()`))
     is(`${size}, ${now.load === 'whole' ? 'loaded' : 'loading'}: low, no empty space around it, no scrolling`, high === shape.HEIGHTS[no] && above >= 0 && above <= 4 && below >= 0 && below <= 8 && scrolls <= 0, `above ${above}, high ${high}, below ${below}, scrolls ${scrolls}`)
+  }
+  // The app draws words too low: each is raised by 1 from the middle of its button, the sign is not. No word at a border.
+  if (no !== 1) {
+    await s.give({ load: 'whole', isNewer: true, isAway: true }, { size }); await wait(120)
+    const off = JSON.parse(await s.run(`JSON.stringify(words().map(e=>{const g=document.createRange();g.selectNodeContents(e);const w=g.getBoundingClientRect(),r=e.closest('div').getBoundingClientRect(),row=[...root().querySelectorAll('div')].filter(d=>{const q=d.getBoundingClientRect();return q.height>25.5&&q.height<34&&q.width<200&&d.contains(e)}).pop(),b=(row??e).getBoundingClientRect(),i=row&&[...row.querySelectorAll('img')].find(isSeen)?.getBoundingClientRect();return {word:e.textContent,up:row?+(b.y+b.height/2-w.y-w.height/2).toFixed(2):null,sign:i?+(b.y+b.height/2-i.y-i.height/2).toFixed(2):0,room:+Math.min(w.left-r.left,r.right-w.right).toFixed(1)}}).filter(o=>o.up!==null))`))
+    is(`${size}: words raised by 1, signs in the middle, no word at a border`, off.length >= (no === 2 ? 3 : 6) && off.every(o => Math.abs(o.up - 1) < 0.3 && Math.abs(o.sign) < 0.3 && o.room >= 2), off.filter(o => !(Math.abs(o.up - 1) < 0.3 && Math.abs(o.sign) < 0.3 && o.room >= 2)))
+    // The circle: orange, with an edge of 2 around it in the color of the words.
+    const rings = JSON.parse(await s.run(`JSON.stringify([...root().querySelectorAll('div')].filter(e=>{const r=e.getBoundingClientRect();return !e.children.length&&!e.textContent&&r.width>10&&r.width<20&&Math.abs(r.width-r.height)<.3&&getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)'}).map(e=>[Math.round(e.getBoundingClientRect().width),getComputedStyle(e).backgroundColor]))`))
+    is(`${size}: the circle has an edge`, rings.length === 2 && rings[0][0] === rings[1][0] + 4 && rings[1][1] === 'rgb(217, 119, 87)' && rings[0][1] !== rings[1][1], rings)
   }
   // Round ends: the long pills of the line, and none of them longer than the line.
   await s.give({ load: 'more' }, { size }); await wait(80)

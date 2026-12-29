@@ -80,7 +80,7 @@ const HELD_UP = 'The microphone is holding up the rest of this reply. It goes on
 type Key = 'play' | 'back' | 'forward' | 'save' | 'speed' | 'new' | 'size' | 'reload' | 'go'
 // Where the buttons of the large player are, in pixels from its left end.
 const AT: Record<Key, number> = {
-  save: 30, speed: 140, back: 345, play: 420, forward: 495, new: 700, size: 805, reload: 798, go: 698,
+  save: 30, speed: 140, back: 345, play: 420, forward: 495, new: 691, size: 787, reload: 797, go: 691,
 }
 const ROW_Y = 66
 
@@ -117,7 +117,7 @@ const begin = async ($: any) => {
     ui, point,
     press: (key: Key) => click(AT[key], key === 'reload' || key === 'go' ? 28 : ROW_Y),
     /** A click on the line, at a share of its length. */
-    jump: (share: number) => click(52 + share * (840 - 52 - 68 - 92 - 110), 28),
+    jump: (share: number) => click(56 + share * (840 - 56 - 16 - 58 - 124 - 92), 28),
     shows: async (text: RegExp) => expect(await ui.find({ type: 'Text', text, in: 'bar' })).toBeDefined(),
     drawn: async () => JSON.stringify(await ui.drawn()),
   }
@@ -468,8 +468,8 @@ test('the chosen size is kept', async ($, on) => {
   const { ui, point, drawn } = await begin($)
   await clock.advance(100)
   expect(await drawn()).toContain('"size":"small"')
-  await point('down', 805, 63)
-  await point('up', 805, 63)
+  await point('down', 787, 63)
+  await point('up', 787, 63)
   await clock.settle()
   expect(await drawn()).toContain('"size":"minimum"')
   expect(kept.size).toBe('minimum')
