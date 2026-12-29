@@ -121,6 +121,9 @@ You turn this on once. It needs the `claude` command.
    auto-update**: it is on.
 4. Close PowerShell. Close the app and open it again.
 
+From then on a new version comes within about ten minutes of your first message after opening
+the app. The next new conversation uses it.
+
 ### Installed with a ZIP file (way 3)
 
 Close the app, download the ZIP file again, put the new folder in the place of the old one,
