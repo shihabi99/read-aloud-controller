@@ -95,11 +95,12 @@ from others Claude Code leaves automatic updates off until you turn them on.
    marketplaces**.
 2. Click the **⋯** next to **read-aloud-controller**, then **Check for updates**. Do not take
    **Remove** there: it uninstalls the player too.
-3. Click **Done** and look at the number beside **Read aloud control**, under **On this
-   computer**. If there is an **Update** button, click it.
-4. Is the number still the old one? Click the **⋯** next to **Added**, then **Remove**, and
-   add the player again with **Install for me**.
-5. Close the app and open it again.
+3. Click **Done**. The new version is now on your computer, but the app goes on with the old
+   one until you add the player anew:
+4. Under **On this computer**, click the **⋯** next to **Added**, then **Remove**.
+5. Next to **Read aloud control**, click the small arrow beside **Add to this computer**, then
+   **Install for me**. The number beside the player is now the new one.
+6. Start a new conversation.
 
 ### In a terminal (ways 1 and 2)
 
@@ -192,7 +193,7 @@ It sends nothing to the internet.
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.24.7. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Version 0.24.8. What changed in each version is in `docs/HISTORY.md`. Made with Claude
 Code. This is not a product of Anthropic, and not supported by them.
 
 ## License

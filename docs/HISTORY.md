@@ -65,6 +65,9 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.7** Nothing new in the player: only the number, to see whether an update from GitHub
   reaches the app. The README has every way to install, update and uninstall it, with the
   names the buttons really have.
+- **0.24.8** Again only the number, to try the update from a terminal. What 0.24.7 showed: in the
+  app, "Check for updates" fetches a new version but does not take it into use, and neither does
+  opening the app again. Removing the player and adding it again does.
 
 ## Where one could go on
 
