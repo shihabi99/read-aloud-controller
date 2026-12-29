@@ -8,12 +8,16 @@ or save a reply as a sound file.
 
 - **Works on:** Windows, with the Claude desktop app in English. It does not work on a Mac.
 - **Version 0.24.9**, made and tried with Claude Code 2.1.358.
+- **This is an early version.** So far it has been tried on one computer. An update of the
+  Claude app can stop it working until the player is updated too. If something goes wrong,
+  please [report it](#report-a-problem).
 - **License:** MIT.
 - This is not a product of Anthropic, and Anthropic does not support it.
 
 **On this page:** [Quick start](#quick-start) · [What it can do](#what-it-can-do) ·
 [Other ways to install](#other-ways-to-install) · [Updating](#updating) ·
 [Uninstalling](#uninstalling) · [If something does not work](#if-something-does-not-work) ·
+[Report a problem](#report-a-problem) ·
 [What it does on your computer](#what-it-does-on-your-computer)
 
 ## Quick start
@@ -234,7 +238,30 @@ bring it back.
 | No player after installing | Start a new conversation. If it is still missing, close the app completely, also at its icon near the clock, and open it again. It may also be hidden: type `/read-aloud show` |
 | "No Read aloud button is loaded right now" | Wait until Claude has finished a reply |
 | A button has a different name than on this page | The app changes now and then. Use the terminal instead: [install](#way-2-in-a-terminal), [update](#update-in-a-terminal) or [uninstall](#uninstall-in-a-terminal) |
-| The player stopped working after an update of the app | [Update the player](#updating) |
+| The player stopped working after an update of the app | [Update the player](#updating). If there is no new version yet, or it does not help, [report it](#report-a-problem) |
+
+### Report a problem
+
+Write it on the [Issues page](https://github.com/shihabi99/read-aloud-controller/issues) of this
+project. You need a GitHub account for that. These things help:
+
+- what you did
+- what you saw
+- the version of the player: the number beside **Read aloud control** under **Plugins**
+- your version of Windows
+
+You can also add the player's log, `read-aloud-control.log`. To find it, type this line in
+PowerShell. It opens your temporary folder in File Explorer, with the log selected:
+
+```
+explorer.exe /select,"$env:TEMP\read-aloud-control.log"
+```
+
+The log holds the times, what was pressed and what came of it, and error messages. It has no
+words of your conversation in it.
+
+**An issue on GitHub is public.** Please look through the log, and through any screenshot,
+before you post it.
 
 ## What it does on your computer
 
