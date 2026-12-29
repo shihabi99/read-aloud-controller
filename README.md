@@ -89,16 +89,40 @@ player comes by itself with every new conversation.
 New versions do not come by themselves: the player is not from Anthropic, and for plugins
 from others Claude Code leaves automatic updates off until you turn them on.
 
-**Ways 1 and 2:** in PowerShell, then close the app and open it again:
+### In the app (ways 1 and 2)
 
-    claude plugin marketplace update read-aloud-controller
-    claude plugin update read-aloud-control@read-aloud-controller
+1. Click **Plugins** in the bar on the left, then **Add** at the top right, then **Manage
+   marketplaces**.
+2. Click the **⋯** next to **read-aloud-controller**, then **Check for updates**. Do not take
+   **Remove** there: it uninstalls the player too.
+3. Click **Done** and look at the number beside **Read aloud control**, under **On this
+   computer**. If there is an **Update** button, click it.
+4. Is the number still the old one? Click the **⋯** next to **Added**, then **Remove**, and
+   add the player again with **Install for me**.
+5. Close the app and open it again.
 
-**Way 3:** close the app, download the ZIP file again, put the new folder in the place of the
-old one, and open the app.
+### In a terminal (ways 1 and 2)
 
-**By itself (ways 1 and 2):** start `claude` in PowerShell, type `/plugin`, go to
-**Marketplaces**, choose `read-aloud-controller` and turn on auto-update.
+1. In PowerShell:
+
+       claude plugin marketplace update read-aloud-controller
+       claude plugin update read-aloud-control@read-aloud-controller
+
+2. Close the app and open it again.
+
+### By itself (ways 1 and 2)
+
+You turn this on once. It needs the `claude` command.
+
+1. Open PowerShell from the Start menu and type `claude`
+2. Type `/plugin` and go to **Marketplaces** with the right arrow key.
+3. Choose **read-aloud-controller**, then **Enable auto-update**.
+4. Close the app and open it again.
+
+### Installed with a ZIP file (way 3)
+
+Close the app, download the ZIP file again, put the new folder in the place of the old one,
+and open the app.
 
 ## How to uninstall it
 
