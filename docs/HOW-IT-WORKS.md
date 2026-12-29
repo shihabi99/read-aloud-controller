@@ -87,7 +87,7 @@ cannot. A line `!` comes unasked when a button changed.
     back into the distance from the top.
   - **A reply that has left the page**, in a call: class `Reply` notes at each look where the button
     of the reply being read stands, counted from the top of the page, and the address of the
-    page. `Push-Far` goes there, looks for the button (1.2 s at the most), presses, and goes
+    page. `Push-Far` goes there, looks for the button (2 s at the most), presses, and goes
     back. The app only guesses the height of what it has not drawn yet, so the same words may
     stand elsewhere afterwards: they are found again by a reply that was in the page before.
     `trip=` in the log says what was met there, and after how many ms: `pause` or `resume`
@@ -98,6 +98,8 @@ cannot. A line `!` comes unasked when a button changed.
     `press=` in the log: how often it was pressed in the page, what came of the last one (`yes`,
     `same`: the old name still, `gone`: the button has left the page), and after how many ms.
     `press=1yes/12` is how it should be. `trip=paused`: it was paused there already.
+    `trip=nowhere`: no part that scrolls was found. After another conversation was open the page
+    is built anew: the part is another one then, and is searched for.
   - The app keeps "paused" apart from the row (read in its code): it is not lost as a row leaves.
   - The page's address (`…/epitaxy/local_<number>`, seen) says which conversation is open.
   - The focus stays on the button, as before: after a press it is no longer in the message

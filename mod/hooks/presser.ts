@@ -136,7 +136,7 @@ public class Place {
 // Where the button of the reply being read stands, and in which conversation, for when it is
 // needed and has left the page: the app leaves out what is far away.
 public class Reply {
-  static ScrollPattern part; static AutomationElement area; static string page = ~~, known; static double down = double.NaN;
+  static ScrollPattern part; static AutomationElement area; static string page = ~~, known, kind = ~~; static double down = double.NaN;
   static string Address(AutomationElement one) { object value; if (!one.TryGetCurrentPattern(ValuePattern.Pattern, out value)) return ~~; return ((ValuePattern)value).Current.Value.Split('?', '#')[0]; }
   // How far down in the page a button stands, in heights of what is seen of it; not a
   // number where it cannot be told. The same wherever the page is scrolled to.
@@ -153,8 +153,9 @@ public class Reply {
       AutomationElement on; var of = Place.Above(button, out on); if (of == null) return;
       string id = string.Join(~.~, Array.ConvertAll(button.GetRuntimeId(), n => n.ToString()));
       if (id != known) {
-        // Another button: where the last one stood says nothing about it.
-        down = double.NaN; page = ~~; known = id; var up = button;
+        // Another button, maybe of the same reply, in a page that is still being built: where
+        // the last one stood holds until this one's place can be told.
+        page = ~~; known = id; kind = on.Current.ClassName; var up = button;
         for (int i = 0; i < 60 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) if (up.Current.ControlType == ControlType.Document) { page = Address(up); break; }
       }
       double now = Down(button); if (!double.IsNaN(now)) down = now; part = of; area = on;
@@ -168,13 +169,68 @@ public class Reply {
       return 0;
     } catch { return -1; }
   }
+  // Whether the part that scrolls is still in the page, and to be seen. One that was taken
+  // out may go on answering.
+  static bool IsThere() {
+    try { var r = area.Current.BoundingRectangle; if (r.IsEmpty || r.Width * r.Height <= 0) return false; var up = area; for (int i = 0; i < 60 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) if (up.Current.ControlType == ControlType.Document) return page == ~~ || Address(up) == page; } catch { }
+    return false;
+  }
+  // The conversation among all that scrolls in the window, where no button leads to it: the
+  // largest of its kind, or the largest of all, if it is a good part of the window. Looked for
+  // among all parts: a plain one that scrolls does not count as a control.
+  static AutomationElement Search(IntPtr window) {
+    var root = AutomationElement.FromHandle(window); var all = root.Current.BoundingRectangle; AutomationElement best = null; double most = 0; bool isKind = false;
+    var every = new CacheRequest { TreeFilter = Automation.RawViewCondition }; AutomationElementCollection found;
+    using (every.Activate()) found = root.FindAll(TreeScope.Descendants, new PropertyCondition(ScrollPattern.VerticallyScrollableProperty, true));
+    foreach (AutomationElement one in found) {
+      try {
+        var r = one.Current.BoundingRectangle; if (r.IsEmpty) continue; double size = r.Width * r.Height; bool isSame = kind != ~~ && one.Current.ClassName == kind;
+        if (size < all.Width * all.Height / 10 || (isKind && !isSame) || (isKind == isSame && size <= most)) continue;
+        best = one; most = size; isKind = isSame;
+      } catch { }
+    }
+    return best;
+  }
   // Notes where the person has the page. The conversation may have been opened anew since:
-  // then the part that scrolls is the one above another button of it.
-  public static Place Leave(AutomationElement other) {
+  // then another part scrolls, above any button of it, or to be searched for.
+  public static Place Leave(AutomationElement other, IntPtr window) {
     if (double.IsNaN(down) || part == null) return null;
-    var note = Place.Note(part, area); if (note != null || other == null) return note;
-    AutomationElement on; ScrollPattern of; try { of = Place.Above(other, out on); } catch { return null; }
-    if (of == null) return null; part = of; area = on; return Place.Note(of, on);
+    if (IsThere()) { var note = Place.Note(part, area); if (note != null) return note; }
+    AutomationElement on = null; ScrollPattern of = null;
+    if (other != null) try { of = Place.Above(other, out on); } catch { }
+    try { if (of == null) { on = Search(window); if (on == null) return null; of = (ScrollPattern)on.GetCurrentPattern(ScrollPattern.Pattern); } } catch { return null; }
+    part = of; area = on; return Place.Note(of, on);
+  }
+  // What stands before the eyes, for when no button is there to tell whether the page came
+  // back to the same words: parts with a name, and how far down each one is. First those
+  // named after a reply: other names are given anew each time a part is drawn. A frame
+  // around all that is seen tells nothing.
+  static readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>> seen = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>>();
+  static double Depth(Rect one, Rect all) { double size = part.Current.VerticalViewSize; return size > 0 && size < 100 && all.Height > 0 ? part.Current.VerticalScrollPercent / 100 * (100 / size - 1) + (one.Top - all.Top) / all.Height : double.NaN; }
+  public static void See() {
+    seen.Clear(); var rest = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>>();
+    try {
+      var all = area.Current.BoundingRectangle; var every = new CacheRequest { TreeFilter = Automation.RawViewCondition }; every.Add(AutomationElement.AutomationIdProperty); every.Add(AutomationElement.BoundingRectangleProperty); AutomationElementCollection found;
+      using (every.Activate()) found = area.FindAll(TreeScope.Descendants, new NotCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, ~~)));
+      foreach (AutomationElement one in found) {
+        var r = one.Cached.BoundingRectangle; if (r.IsEmpty || r.Height <= 0 || r.Bottom <= all.Top || r.Top >= all.Bottom) continue;
+        string id = one.Cached.AutomationId; bool isReply = id.Contains(~msg_~) || id.Contains(~:~); if (!isReply && r.Top <= all.Top && r.Bottom >= all.Bottom) continue;
+        double at = Depth(r, all); if (!double.IsNaN(at)) (isReply ? seen : rest).Add(new System.Collections.Generic.KeyValuePair<string, double>(id, at));
+      }
+    } catch { }
+    seen.AddRange(rest); if (seen.Count > 8) seen.RemoveRange(8, seen.Count - 8);
+  }
+  // How much further down the same words stand now; not a number where none is found.
+  public static double Moved() {
+    try {
+      var every = new CacheRequest { TreeFilter = Automation.RawViewCondition };
+      foreach (var one in seen) {
+        AutomationElement now; using (every.Activate()) now = area.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, one.Key));
+        if (now == null) continue; var r = now.Current.BoundingRectangle; if (r.IsEmpty || r.Height <= 0) continue;
+        return Depth(r, area.Current.BoundingRectangle) - one.Value;
+      }
+    } catch { }
+    return double.NaN;
   }
   // Brings the place of the button into view, or so many steps above or below it.
   public static void Go(int by) { Place.At(part, down - 0.4 + 0.8 * by).Back(); }
@@ -1283,9 +1339,11 @@ function Push-Far($scene, [bool]$isPause, [double]$length = -1) {
   if ($open -eq 0) { $script:why = 'elsewhere'; return $false }
   $row = $scene.Want
   $name = if ($row) { Get-Name $row }
-  $home0 = [Reply]::Leave($row)
-  if (-not $home0) { return $false }
+  $home0 = [Reply]::Leave($row, (Get-AppWindow))
+  if (-not $home0) { $script:trip = 'nowhere'; return $false }
   $stood = if ($row) { [Reply]::Down($row) } else { [double]::NaN }
+  $hasRow = $name -and -not [double]::IsNaN($stood)
+  if (-not $hasRow) { [Reply]::See() }
   # The recorder is ready before: the way there and back is to be short. What it takes in
   # until the press is silence, and does not stay.
   if ($length -lt 0) { $length = if ($hasTape) { [Tape]::Total } else { 0 } }
@@ -1296,9 +1354,10 @@ function Push-Far($scene, [bool]$isPause, [double]$length = -1) {
   $script:trip = 'lost'
   $watch = [Diagnostics.Stopwatch]::StartNew()
   try {
-    foreach ($by in 0, -1, 1, -2, 2) {
+    # Straight to where it stood. In a page that was built anew it may stand a little off.
+    foreach ($by in 0, -1, 1, -2, 2, -3, 3) {
       [Reply]::Go($by)
-      for ($i = 0; $i -lt 4 -and -not $isDone -and -not $isOther -and $watch.ElapsedMilliseconds -lt 1200; $i++) {
+      for ($i = 0; $i -lt 4 -and -not $isDone -and -not $isOther -and $watch.ElapsedMilliseconds -lt 2000; $i++) {
         Start-Sleep -Milliseconds 40
         $there = Read-Scene
         $own = Find-Own $there
@@ -1318,7 +1377,7 @@ function Push-Far($scene, [bool]$isPause, [double]$length = -1) {
           if ($isPause) { $isOther = $true } else { [Mic]::Held = $false; $there.Target = $own; [void](Start-New $there); $isDone = $true }
         }
       }
-      if ($isDone -or $isOther -or $watch.ElapsedMilliseconds -ge 1200) { break }
+      if ($isDone -or $isOther -or $watch.ElapsedMilliseconds -ge 2000) { break }
     }
   } catch { $script:trip = 'broke' } finally { $home0.Back() }
   $script:trip += '/' + $watch.ElapsedMilliseconds
@@ -1329,14 +1388,14 @@ function Push-Far($scene, [bool]$isPause, [double]$length = -1) {
   $made = 0.0
   for ($i = 0; $i -lt 6; $i++) {
     Start-Sleep -Milliseconds 60
-    if (-not $one) {
+    if (-not $hasRow) { if ($i -eq 0) { [void](Read-Scene) } }
+    elseif (-not $one) {
       if ($i -gt 2) { break }
       $now = Read-Scene
-      if (-not $name -or [double]::IsNaN($stood)) { break }
       foreach ($row in $now.Rows) { if ((Get-Name $row) -ceq $name) { $one = $row; break } }
       if (-not $one) { continue }
     }
-    $more = [Reply]::Down($one) - $stood
+    $more = if ($hasRow) { [Reply]::Down($one) - $stood } else { [Reply]::Moved() }
     if ([Math]::Abs($more - $made) -gt 0.002 -and [Math]::Abs($more) -lt 20) { $home0.Back($more); $made = $more }
   }
   if ($isDone -or $isOther) { $script:why = '' }

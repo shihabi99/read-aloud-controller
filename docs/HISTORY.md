@@ -84,6 +84,7 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   taken it, and presses again where it has not. It no longer says "paused" while the app reads on (96).
 - **0.24.14** Play stays with the reply just heard, also where that came to its end while another
   conversation was open. Before, it started a reply of the open one (97).
+- **0.24.15** Stop and start in a call also work right after coming back from another conversation (98).
 
 ## Where one could go on
 

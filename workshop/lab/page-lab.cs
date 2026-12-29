@@ -38,6 +38,18 @@
 //                    starts at full volume, whatever an ended test left behind
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Threading; using System.Windows; using System.Windows.Automation; using System.Windows.Automation.Peers; using System.Windows.Controls; using System.Windows.Interop; using System.Windows.Threading;
 // A part of the page with a class name, as a web page has them.
+// The part that scrolls. Once taken out of the page it says nothing any more (IsDead), or
+// goes on answering with nothing to be seen, as one that is only hidden.
+class View : ScrollViewer {
+  public bool IsDead;
+  protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+  class Peer : ScrollViewerAutomationPeer {
+    readonly View of; public Peer(View v) : base(v) { of = v; }
+    void Ask() { if (of.IsDead) throw new ElementNotAvailableException(); }
+    public override object GetPattern(PatternInterface what) { Ask(); return base.GetPattern(what); }
+    protected override Rect GetBoundingRectangleCore() { Ask(); return base.GetBoundingRectangleCore(); }
+  }
+}
 public class Part : UserControl { public string Class = ""; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
   class Peer : UserControlAutomationPeer { public Peer(Part of) : base(of) { } protected override string GetClassNameCore() { return ((Part)Owner).Class; } } }
 // The page as a whole: it has an address.
@@ -121,12 +133,14 @@ public static class PageLab {
     if (p[0] == "talk") { mic.Content = p[1] == "on" ? "Turn off microphone" : "Dictate"; endCall.Visibility = p[1] == "on" ? Visibility.Visible : Visibility.Collapsed; }
     if (p[0] == "voice") { Interlocked.Exchange(ref soundAt, 0); isTone = p[1] == "on"; }
     if (p[0] == "scroll") {
-      if (view == null) { var all = (StackPanel)page.Parent; all.Children.Remove(page); view = new ScrollViewer { Height = 200, Content = new StackPanel { Children = { page, new Border { Height = 3000 } } } }; all.Children.Insert(0, view); view.UpdateLayout(); }
+      if (view == null) { var all = (StackPanel)page.Parent; all.Children.Remove(page); view = new View { Height = 200, Content = new StackPanel { Children = { page, new Border { Height = 3000 } } } }; all.Children.Insert(0, view); view.UpdateLayout(); }
       Speaker.IsWeb = true; Speaker.Chosen = null; view.ScrollToVerticalOffset(int.Parse(p[1])); view.UpdateLayout();
     }
     if (p[0] == "deep") { edge = int.Parse(p[1]); string all = line.Substring(line.IndexOf(p[1]) + p[1].Length); string[] sides = all.Split('|'); bool? isNear = null; page.Height = 300;
       look = delegate { bool near = view.VerticalOffset < edge; if (isNear == near) return; isNear = near; Do("page " + sides[near ? 0 : 1].Trim()); }; if (deep != null) view.ScrollChanged -= deep; deep = delegate { Later(40, look); }; view.ScrollChanged += deep; look(); }
     if (p[0] == "lose") { lose = int.Parse(p[1]); isLeaving = p.Length > 2; }
+    // The conversation is opened anew: another part that scrolls, at the same place. With "dead": the old one no longer answers.
+    if (p[0] == "reopen") { var old = view; double was = old.VerticalOffset; if (deep != null) old.ScrollChanged -= deep; var all = (StackPanel)old.Parent; int at = all.Children.IndexOf(old); all.Children.Remove(old); var inside = (UIElement)old.Content; old.Content = null; ((View)old).IsDead = p.Length > 1; view = new View { Height = 200, Content = inside }; all.Children.Insert(at, view); view.UpdateLayout(); view.ScrollToVerticalOffset(was); view.UpdateLayout(); if (deep != null) view.ScrollChanged += deep; }
     if (p[0] == "unseen") away[p[1]] = p[2];
     if (p[0] == "drawn") drawn = int.Parse(p[1]);
     if (p[0] == "open") Doc.Url = "https://claude.ai/epitaxy/local_" + p[1];
