@@ -192,7 +192,7 @@ It sends nothing to the internet.
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.24.6. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Version 0.24.7. What changed in each version is in `docs/HISTORY.md`. Made with Claude
 Code. This is not a product of Anthropic, and not supported by them.
 
 ## License

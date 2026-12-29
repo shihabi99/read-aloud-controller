@@ -62,6 +62,9 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   heard from its first word also after the app was closed while it was turned down (87); `/clear`
   leaves alone what was started in another conversation (88); Reload is grey where the app
   itself is paused in the middle of a reply, and says why (89).
+- **0.24.7** Nothing new in the player: only the number, to see whether an update from GitHub
+  reaches the app. The README has every way to install, update and uninstall it, with the
+  names the buttons really have.
 
 ## Where one could go on
 
