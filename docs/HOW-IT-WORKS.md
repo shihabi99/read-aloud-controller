@@ -100,6 +100,19 @@ cannot. A line `!` comes unasked when a button changed.
     `press=1yes/12` is how it should be. `trip=paused`: it was paused there already.
     `trip=nowhere`: no part that scrolls was found. After another conversation was open the page
     is built anew: the part is another one then, and is searched for.
+    In the app such a way took 0.4 to 1 s (logs of 0.24.14 and 0.24.15), longer than the quarter
+    of a second on a page of our own.
+  - **Coming back to a conversation builds its page anew** (98). What was held of the old page
+    is dead, or goes on answering with nothing to be seen: so it is asked for its size first.
+    - The part that scrolls is searched for among all parts (the raw view), not only the
+      controls: a plain one does not count as a control. 50 ms on the real page. It is the
+      largest of its kind; the list of conversations and long pieces of code scroll as well.
+    - To come back to the same words with no speaker button near, up to 8 parts in view are
+      remembered by name. Only the names of rows (with `msg_` or `:` in them) last; those like
+      `_r_1a_` are given anew each time a part is drawn.
+  - **A reply that ends while its button is out of the page** (97): nobody can tell whether its
+    last word is on the recording. The state is `done` with `load=0`: Play plays it again, but it
+    is not called whole and cannot be saved.
   - The app keeps "paused" apart from the row (read in its code): it is not lost as a row leaves.
   - The page's address (`…/epitaxy/local_<number>`, seen) says which conversation is open.
   - The focus stays on the button, as before: after a press it is no longer in the message

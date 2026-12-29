@@ -29,14 +29,18 @@ will see, not how it is built.
    version that has it. Then fix it.
 3. Give the copy a new number in `.claude-plugin/plugin.json`. A number is used once.
 4. `node workshop/check.mjs <copy> --quick` while working, and the whole check (about
-   three minutes, in the background) before you call it done. It must say GOOD.
+   five minutes, in the background) before you call it done. It must say GOOD.
 5. **See it on the real page**: with a finished reply in view and Claude at rest,
    `node workshop/look.mjs <copy>` must say "ok" for "the helper knows the newest reply
    by its name". You are at work while you run a command, so start it in the
    background with a wait of some seconds, and end your turn. Version 0.17.2 passed
    every test and still failed here.
+   After a change to how the page is scrolled or searched (`Place`, `Reply`, `Push-Far`),
+   `node workshop/jump.mjs <copy>` too: a real browser page, not part of the check. While
+   0.24.15 was built it found two mistakes that the stand-in did not show.
 6. Put the copy in the place of `mod/`, and write into `docs/HISTORY.md` what changed,
-   and into `docs/WHY.md` what was decided.
+   into `docs/WHY.md` what was decided, and into `docs/HOW-IT-WORKS.md` what was found out
+   about the app. Then bring what is open up to date (below): only then is it done.
 7. **Bring `README.md` up to date, with every version**: it is what people see on GitHub.
    The number near its top, and whatever they can now do, press or type.
    `node workshop/check.mjs mod --only docs` must say GOOD: it compares the number, the
@@ -46,6 +50,18 @@ will see, not how it is built.
 8. It is public on GitHub. Commit when asked, and push only on a clear yes: everybody
    gets it, with the new number, at their next `plugin update`. Look through what you
    send for names, paths and words of a conversation first.
+
+## What is still open
+
+- It stands in two places only. A bug that is not mended begins with OPEN in
+  `workshop/BUGS.md` (`grep "| OPEN" workshop/BUGS.md`; below the table there is what a
+  review said and nobody has checked). All else is under "Where one could go on" in `docs/HISTORY.md`. No diary
+  of a session, and no third list: it would go on naming what was mended long ago.
+- Whoever mends or settles a point takes it away there in the same step: OPEN comes off the
+  bug, with what was mended and its test, and the line in `docs/HISTORY.md` goes.
+- Work that ends unfinished gets a line there: what is missing, and how one would see it.
+- Do not believe an entry because it is there. Before you work on it or tell the person of it,
+  look whether it is still so: in the code, with its test, or in the log.
 
 ## How to put it in use
 

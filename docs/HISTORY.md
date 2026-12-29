@@ -88,17 +88,21 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 
 ## Where one could go on
 
+Bugs that are not mended are marked OPEN in `workshop/BUGS.md`, and are not told again here.
+
 The first second of a reply was clipped once, and why is not known; it was not seen again
-with 0.23.1 (73). On a very busy computer a piece can be missing where a reply was
-paused with the app's own button (77), or at the start of one (80).
+with 0.23.1 (73).
+
+Why the app does not take some presses in a call is not known either (96). The player notices
+it and presses again, which was not needed in the app since. Still to be seen in a log of the
+app: that second press, and Play after a reply that ended with another conversation open (97).
 
 On 29 December four reviewers read the whole code. The way it is built is right, they said:
 no better supported way was found to keep Claude's own voice. Four mistakes from there are
 mended (86 to 89), more are listed below the table in `workshop/BUGS.md`. For the inside they
 advise, in this order: answers of the helper that say what is possible ("can reload"); a test
 that joins the player and the helper (`helper/lit` is a beginning, for Reload alone); and, step
-by step, one place that makes all decisions, beginning with the microphone. Open is also what
-happens to a half-read reply where the app is closed (90).
+by step, one place that makes all decisions, beginning with the microphone.
 
 Ideas that were never asked for, so ask first: other languages than English, more than one window, a picture of what
 is being read in the conversation.
