@@ -236,6 +236,7 @@ bring it back.
 | "git not found" | [Install Git](#do-i-have-git-and-claude), close the app or PowerShell, open it again, and repeat the step. Or use [way 3](#way-3-with-a-zip-file-without-git) |
 | "claude is not recognized" | [Install the `claude` command](#do-i-have-git-and-claude) and open a new PowerShell window. Or use [way 1](#quick-start) |
 | No player after installing | Start a new conversation. If it is still missing, close the app completely, also at its icon near the clock, and open it again. It may also be hidden: type `/read-aloud show` |
+| "A hook may approve or rewrite every tool call before you're asked" | See [About the warning when installing](#about-the-warning-when-installing) |
 | "No Read aloud button is loaded right now" | Wait until Claude has finished a reply |
 | A button has a different name than on this page | The app changes now and then. Use the terminal instead: [install](#way-2-in-a-terminal), [update](#update-in-a-terminal) or [uninstall](#uninstall-in-a-terminal) |
 | The player stopped working after an update of the app | [Update the player](#updating). If there is no new version yet, or it does not help, [report it](#report-a-problem) |
@@ -275,6 +276,25 @@ before you post it.
   paused, a quarter of a second at most.
 - It keeps a short log in your temporary folder, named `read-aloud-control.log`. The log has no
   words of your conversation in it.
+
+### About the warning when installing
+
+Claude Code may show this when you install the player: "A hook may approve or rewrite every tool
+call before you're asked", and "Couldn't check what this hook does".
+
+A hook is code of a plugin that runs when something happens in Claude Code. Some plugins use
+one to look at what Claude is about to do, and to allow or change it. **This player does not.**
+Its code asks for five things only:
+
+- a conversation starts
+- a conversation ends
+- you press something on the player
+- you type `/read-aloud`
+- the place above the message box is drawn, which is where the player goes
+
+You do not have to take our word for it: they are the lines that begin with `on(` in
+[`mod/hooks/register.tsx`](mod/hooks/register.tsx). As with any plugin, install it only if you
+trust it.
 
 ## Changing it yourself
 
