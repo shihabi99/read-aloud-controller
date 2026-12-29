@@ -12,7 +12,10 @@ or save a reply as a sound file.
   Claude app can stop it working until the player is updated too. If something goes wrong,
   please [report it](#report-a-problem).
 - **License:** MIT.
-- This is not a product of Anthropic, and Anthropic does not support it.
+- **Use it at your own risk.** This is not a product of Anthropic. Anthropic has not reviewed or
+  approved it, and does not support it. The player presses the app's own "Read aloud" button for
+  you, sometimes by itself. Whether [Anthropic's terms](https://www.anthropic.com/legal/consumer-terms)
+  allow that is not certain, so please decide for yourself.
 
 **On this page:** [Quick start](#quick-start) · [What it can do](#what-it-can-do) ·
 [Other ways to install](#other-ways-to-install) · [Updating](#updating) ·
