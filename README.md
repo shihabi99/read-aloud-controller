@@ -58,7 +58,7 @@ updates](#automatic-updates) once.
 | **10 s** | Back or forward 10 seconds |
 | **Speed** | Click for the next speed, from 0.75× to 2×. Or hold it and move the mouse: up or right is faster, down or left is slower |
 | **New reply** | Lights up when Claude has written something new. Click it to hear it |
-| **Go to reply** | Lights up when the reply you hear is in another conversation. Click it to open that conversation. It does not scroll to the reply. In the size Minimum it is only a sign: a circle with a dot in it |
+| **Go to reply** | Lights up when the reply you hear is in another conversation. Click it to open that conversation. It does not scroll to the reply. In the size Minimum, and in a narrow window, it is only a sign: a circle with a dot in it |
 | **Reload** | Loads the reply again, if its sound came out wrong. Your place in it stays |
 | **Save** | Puts the reply into your Downloads folder as a sound file |
 | **Size** | Click for the next size: Large, Small or Minimum. Or hold it and move the mouse: down is smaller, up is larger |

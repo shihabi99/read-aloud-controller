@@ -96,7 +96,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.27.0** The new look, from a drawing the person chose. Go to reply and New reply are clearly apart
   and equally wide, all boxes equally high, words in the middle of their buttons, "More" whole, an
   edge around the circle (149 to 153). In Minimum Go to reply is the sign alone. Nothing works
-  differently. All places were compared by a program with the drawing's own code.
+  differently. All places were compared by a program with the drawing's own code. The person has seen it in the app
+  and said it works.
 
 ## Where one could go on
 
