@@ -77,6 +77,9 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.11** Stop and start in a voice call also where the reply is far away: the page goes to
   it for about a quarter of a second, and comes back (92). With another conversation open that
   cannot be done, and the player says so (93).
+- **0.24.12** Play in a voice call, where the app has ended a paused reading and the reply is far
+  away: it is read anew from its beginning, instead of "could not get to it" (94). No silence is
+  left on the recording where Play could not go on (95).
 
 ## Where one could go on
 

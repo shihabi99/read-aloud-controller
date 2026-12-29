@@ -90,6 +90,10 @@ cannot. A line `!` comes unasked when a button changed.
     page. `Push-Far` goes there, looks for the button (1.2 s at the most), presses, and goes
     back. The app only guesses the height of what it has not drawn yet, so the same words may
     stand elsewhere afterwards: they are found again by a reply that was in the page before.
+    `trip=` in the log says what was met there, and after how many ms: `pause` or `resume`
+    (pressed), `ended` (it says "Read aloud" again), `reading` (read on already), `other`
+    (another reply is read), `lost` (not found), `broke` (an error); `-` where there was none.
+  - The app keeps "paused" apart from the row (read in its code): it is not lost as a row leaves.
   - The page's address (`…/epitaxy/local_<number>`, seen) says which conversation is open.
   - The focus stays on the button, as before: after a press it is no longer in the message
     box, unless the app itself puts it back (not looked at).

@@ -222,6 +222,13 @@ public static class Tape {
       int need = (int)((main.written + Second - 1) / Second); if (main.blocks.Count > need) main.blocks.RemoveRange(need, main.blocks.Count - need);
     }
   }
+  // Back to a length it had: what was taken in since is no part of the reply.
+  public static void Cut(double to) {
+    lock (gate) {
+      long end = (long)(to * Second + 0.5) / Size * Size; if (end >= main.written) return;
+      main.written = end; main.loudAt = Math.Min(main.loudAt, end); int need = (int)((end + Second - 1) / Second); if (main.blocks.Count > need) main.blocks.RemoveRange(need, main.blocks.Count - need);
+    }
+  }
   public static bool IsOn { get { return isOn; } }
   public static void Record(int pid) {
     Unmute(); isAsleep = false; if (isOn) return; isReady = false; isOn = true; source = pid; int my = ++turn; Interlocked.Exchange(ref loudTick, DateTime.UtcNow.Ticks);

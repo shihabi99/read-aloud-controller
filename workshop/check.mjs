@@ -15,7 +15,7 @@ const TESTS = Object.entries({
   'stage/press': 13, 'stage/speed': 10, 'stage/line': 7, 'stage/size': 13, 'stage/looks': 19,
   'lab/day': 14, 'lab/mic': 15, 'lab/silent': 10, 'lab/two': 13, 'lab/leave': 29, 'lab/call': 18, 'lab/many': 8, 'lab/end': 40, 'lab/race': 40, 'lab/hover': 18, 'lab/behind': 20,
   'lab/volume': 14, 'lab/kill': 14, 'lab/low': 24, 'lab/cut': 25, 'lab/hole': 20, 'lab/broken': 6, 'lab/rest': 17, 'lab/tail': 26, 'lab/late': 18, 'lab/lost': 22, 'lab/stale': 26, 'lab/redial': 28, 'lab/dial': 45, 'lab/slip': 45, 'lab/soon': 35, 'lab/early': 45, 'lab/talk': 25, 'lab/spoken': 30, 'lab/calling': 25,
-  'lab/away': 35, 'lab/newer': 45, 'lab/quick': 35, 'lab/reload': 26, 'lab/clear': 22, 'lab/fast': 18, 'lab/share': 20, 'lab/heir': 25, 'lab/whose': 20, 'lab/still': 20, 'lab/gone': 25,
+  'lab/away': 35, 'lab/newer': 45, 'lab/quick': 35, 'lab/reload': 26, 'lab/clear': 22, 'lab/fast': 18, 'lab/share': 20, 'lab/heir': 25, 'lab/whose': 20, 'lab/still': 20, 'lab/gone': 25, 'lab/ended': 20,
 }).sort((a, b) => b[1] - a[1]).map(([name]) => name)
 const MOST = 75 // seconds for one test
 
