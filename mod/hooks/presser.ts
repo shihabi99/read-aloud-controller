@@ -1255,8 +1255,9 @@ function Test-Held($scene) {
 }
 # The app itself, where it cannot be turned down. In a call as for the
 # microphone: the rest is loaded after it.
+function Set-Held { if ($hasEar) { [Mic]::HeldAt = [DateTime]::UtcNow; [Mic]::Held = $true } }
 function Stop-App($scene) {
-  if ($script:isCall -and $hasEar) { [Mic]::HeldAt = [DateTime]::UtcNow; [Mic]::Held = $true }
+  if ($script:isCall) { Set-Held }
   Push-Button $scene.Pause
   Rest-Tape
   Set-AppPaused
@@ -1268,7 +1269,7 @@ $script:trip = '-'
 # In a call each stop and start is a press on the app's own button. Where that has left
 # the page, as the reply is far away: there, press, and back again. Nothing is moved where
 # another conversation is open.
-function Push-Far($scene, [bool]$isPause) {
+function Push-Far($scene, [bool]$isPause, [double]$length = -1) {
   $script:why = 'far'
   if (-not $hasEar) { return $false }
   $open = [Reply]::IsOpen((Get-AppWindow))
@@ -1281,7 +1282,7 @@ function Push-Far($scene, [bool]$isPause) {
   $stood = if ($row) { [Reply]::Down($row) } else { [double]::NaN }
   # The recorder is ready before: the way there and back is to be short. What it takes in
   # until the press is silence, and does not stay.
-  $length = if ($hasTape) { [Tape]::Total } else { 0 }
+  if ($length -lt 0) { $length = if ($hasTape) { [Tape]::Total } else { 0 } }
   if (-not $isPause) { Start-Tape; if ($hasTape) { [Tape]::Await(400) } }
   $isDone = $false
   $isOther = $false
@@ -1295,8 +1296,10 @@ function Push-Far($scene, [bool]$isPause) {
         Start-Sleep -Milliseconds 40
         $there = Read-Scene
         $own = Find-Own $there
-        if ($isPause -and $there.Pause) { $script:trip = 'pause'; [void](Stop-App $there); $isDone = $true }
-        elseif (-not $isPause -and $there.Resume) { $script:trip = 'resume'; if ($hasTape) { [Tape]::Cut($length) }; [void](Push-On $there.Resume); $isDone = $true }
+        if ($isPause -and $there.Pause) { $script:trip = 'pause'; $was = $there.Pause.Cached.Name; [void](Stop-App $there); $isDone = (Test-Taken $there.Pause $was) -ne 'same' }
+        elseif (-not $isPause -and $there.Resume) { $script:trip = 'resume'; if ($hasTape) { [Tape]::Cut($length) }; [void](Push-On $there.Resume); $isDone = (Test-Taken $there.Resume 'Resume') -ne 'same' }
+        # It is paused already.
+        elseif ($isPause -and $there.Resume -and (Get-Name $there.Resume) -ceq $script:from) { $script:trip = 'paused'; Set-Held; Rest-Tape; Set-AppPaused; $isDone = $true }
         # It is read on already: nothing to press. What was read since is not on the tape.
         elseif (-not $isPause -and $there.Pause -and (Get-Name $there.Pause) -ceq $script:from) { $script:trip = 'reading'; $script:isPartial = $true; $script:wasPaused = $false; $isDone = $true }
         # Another one is read or paused: done by hand meanwhile.
@@ -1334,6 +1337,73 @@ function Push-Far($scene, [bool]$isPause) {
   if (-not $isDone -and -not $isPause -and $hasTape) { Rest-Tape; [Tape]::Cut($length) }
   return $isDone
 }
+# Whether the app took a press: its button bears another name then ("yes"). "same": it
+# has not, in all that time; "gone": the button has left the page.
+function Test-Taken($button, [string]$was) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    try { $name = $button.Current.Name } catch { return 'gone' }
+    if (-not $name) { return 'gone' }
+    if ($name -cne $was) { return 'yes' }
+    Start-Sleep -Milliseconds 10
+  } while ($watch.ElapsedMilliseconds -lt 500)
+  return 'same'
+}
+# For the log: how often it was pressed in the page, and after how many ms that was known.
+$script:sure = '-'
+# A press in a call that was just made: some come to nothing. Looks whether it was taken, and
+# presses once more, also where the row has left the page. True where the app does as asked.
+function Push-Sure($button, [bool]$isPause, [double]$length) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  for ($i = 1; $i -le 3; $i++) {
+    $took = Test-Taken $button $button.Cached.Name
+    $script:sure = [string]$i + $took + '/' + $watch.ElapsedMilliseconds
+    if ($took -eq 'yes') { return $true }
+    # The page as it is now. The button may be another one of the same reply.
+    $now = Read-Scene
+    if ($isPause) { $button = $now.Pause; $done = $now.Resume } else { $button = $now.Resume; $done = $now.Pause }
+    if ($done -and (Get-Name $done) -ceq $script:from) { return $true }
+    if (-not $button) { return [bool](Push-Far $now $isPause $length) }
+    if ($i -eq 3) { return $false }
+    if ($isPause) { Push-Button $button } else { if ($hasTape) { [Tape]::Cut($length) }; Push-On $button }
+  }
+}
+# Pauses the app in a call. What is read until it has taken the press is on the tape.
+function Stop-Sure($scene) {
+  Set-Held
+  Push-Button $scene.Pause
+  if (Push-Sure $scene.Pause $true -1) {
+    Set-Held
+    Rest-Tape
+    Set-AppPaused
+    $script:at = if ($hasTape) { [Tape]::Total } else { 0 }
+    return 'paused'
+  }
+  if ($hasEar) { [Mic]::Held = $false }
+  $script:wasPaused = $false
+  if ($hasTape) { [Tape]::Unmute() }
+  if ($script:why) { return 'none' }
+  return Get-Found $false
+}
+# Lets the app read on in a call.
+function Start-Sure($scene) {
+  $length = if ($hasTape) { [Tape]::Total } else { 0 }
+  $before = $script:at
+  if ($hasEar) { [Mic]::Held = $false }
+  $script:isFailed = $false
+  Set-Loud
+  Push-On $scene.Resume
+  $script:at = $null
+  if (Push-Sure $scene.Resume $false $length) { if ($hasEar) { [Mic]::Held = $false }; $script:wasPaused = $false; $script:at = $null; return 'reading' }
+  # It stays paused, at the same place.
+  Set-Held
+  Rest-Tape
+  if ($hasTape) { [Tape]::Cut($length) }
+  Set-AppPaused
+  $script:at = if ($null -ne $before) { $before } else { $length }
+  if ($script:why) { return 'none' }
+  return 'paused'
+}
 function Set-Paused($scene) {
   $now = if ($hasTape) { [Tape]::Total } else { 0 }
   if ($now -gt 0.5 -and (Set-Quiet)) { $script:at = $now; return 'paused' }
@@ -1343,6 +1413,7 @@ function Set-Paused($scene) {
     $script:at = if ($hasTape) { [Tape]::Total } else { 0 }
     return 'paused'
   }
+  if ($script:isCall) { return Stop-Sure $scene }
   Stop-App $scene
   return 'paused'
 }
@@ -1363,6 +1434,7 @@ function Set-Resumed($scene) {
       $script:isOver = $false
       $script:startAt = $script:sceneAt
     }
+    if ($script:isCall) { return Start-Sure $scene }
     Set-Loud
     Push-On $scene.Resume
     return 'reading'
@@ -1371,7 +1443,7 @@ function Set-Resumed($scene) {
   # the app has given it up, reads it anew.
   if ($script:isCall -and -not $script:isOver -and $script:at -ge [Tape]::Total - 0.12) {
     $own = if (-not $scene.Resume -and -not $scene.Pause) { Find-Own $scene }
-    if ($scene.Resume) { if ($hasEar) { [Mic]::Held = $false }; $script:isFailed = $false; Set-Loud; Push-On $scene.Resume; $script:at = $null; return 'reading' }
+    if ($scene.Resume) { return Start-Sure $scene }
     if ($own) { if ($hasEar) { [Mic]::Held = $false }; $scene.Target = $own; return Start-New $scene }
     # Paused in the app, and far away.
     if (-not $scene.Pause -and $script:wasPaused) {
@@ -1479,7 +1551,7 @@ function Get-Sought([double]$to, [bool]$isReplaying) {
     if (Test-Reading $scene) {
       if ($to -ge [Tape]::Total - 0.5) { return 'reading' }
       if (-not (Set-Quiet)) {
-        if ($scene.Pause) { Stop-App $scene } elseif (-not $script:isCall -or (-not (Push-Far $scene $true) -and $script:why)) { return 'none' }
+        if ($scene.Pause -and $script:isCall) { $state = Stop-Sure $scene; if ($state -ne 'paused') { return $state } } elseif ($scene.Pause) { Stop-App $scene } elseif (-not $script:isCall -or (-not (Push-Far $scene $true) -and $script:why)) { return 'none' }
       }
     } elseif (Test-Empty $scene) { return 'none' } else { $isPaused = $null -ne $scene.Resume }
   }
@@ -1599,6 +1671,7 @@ while ($null -ne ($line = [Room]::Next())) {
       $script:isBegun = $false
       $script:why = ''
       $script:trip = '-'
+      $script:sure = '-'
       $state = [string](Get-State $line)
       if ($script:isBegun) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
       if (($state -eq 'idle' -and (Test-Whole)) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
@@ -1618,7 +1691,7 @@ while ($null -ne ($line = [Room]::Next())) {
   if ($script:isKept) { $script:isKept = $false; [Console]::Out.WriteLine('!kept') }
   [Console]::Out.Flush()
   $id = [string]$script:from
-  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + $(if ($hasEar) { ' click=' + [Mic]::Waited + '/' + [Mic]::Found }) + ' trip=' + $script:trip + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
+  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + $(if ($hasEar) { ' click=' + [Mic]::Waited + '/' + [Mic]::Found }) + ' press=' + $script:sure + ' trip=' + $script:trip + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
   if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + $(if ($line -ne 'find') { ' by ' + [Room]::By }) + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
 }
 if ($hasTape) { [void][Tape]::Still(); if (Get-Quiet) { try { Stop-Unheard } catch { } }; [Tape]::Halt(); try { Set-Loud } catch { } }

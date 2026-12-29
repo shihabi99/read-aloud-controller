@@ -75,9 +75,9 @@ await js('clearInterval(grow);1')
 // their height until they were drawn once. The helper is the whole one, but for its last part.
 const far = `<!doctype html><title>read-aloud-jump</title><style>body{margin:0;height:100vh;display:flex;flex-direction:column}#log{flex:1;overflow:auto;position:relative;overflow-anchor:none}.row{position:absolute;left:0;right:0}</style>
 <div id=log><div id=all style="position:relative"></div></div><button>End call</button><button>Turn off microphone</button><script>
-const N=40,real=i=>300+(i*137)%500,high=Array(N).fill(450);let reads=3,mode='Pause',clicks=[];
+const N=40,real=i=>300+(i*137)%500,high=Array(N).fill(450);let reads=3,mode='Pause',clicks=[],lose=0;
 const draw=()=>{let y=0;const from=log.scrollTop-600,to=log.scrollTop+log.clientHeight+600,want=new Map();for(let i=0;i<N;i++){if(y+high[i]>from&&y<to)want.set(i,y);y+=high[i]}all.style.height=y+'px';
-for(const e of [...all.children])if(!want.has(+e.dataset.i))e.remove();let isNew=false;for(const [i,top] of want){let e=all.querySelector('[data-i="'+i+'"]');if(!e){e=document.createElement('div');e.className='row';e.dataset.i=i;e.id='_r_nmu_msg_'+i+'\\u203Amsg_'+i+':t1';e.setAttribute('role','group');e.setAttribute('aria-label','row');e.innerHTML='<div style="height:'+(real(i)-30)+'px"></div><button>Copy</button><button class=s></button>';const b=e.querySelector('.s');b.onclick=()=>{clicks.push(b.textContent+' '+i);mode=mode==='Pause'?'Resume':'Pause';draw()};all.append(e)}
+for(const e of [...all.children])if(!want.has(+e.dataset.i))e.remove();let isNew=false;for(const [i,top] of want){let e=all.querySelector('[data-i="'+i+'"]');if(!e){e=document.createElement('div');e.className='row';e.dataset.i=i;e.id='_r_nmu_msg_'+i+'\\u203Amsg_'+i+':t1';e.setAttribute('role','group');e.setAttribute('aria-label','row');e.innerHTML='<div style="height:'+(real(i)-30)+'px"></div><button>Copy</button><button class=s></button>';const b=e.querySelector('.s');b.onclick=()=>{if(lose>0){lose--;return}clicks.push(b.textContent+' '+i);mode=mode==='Pause'?'Resume':'Pause';draw()};all.append(e)}
 e.style.top=top+'px';const s=e.querySelector('.s'),name=i===reads?mode:'Read aloud';if(s.textContent!==name)s.textContent=name;if(high[i]!==real(i)){high[i]=real(i);isNew=true}}if(isNew)requestAnimationFrame(draw)};
 log.onscroll=()=>requestAnimationFrame(draw);draw()</script>`
 fs.writeFileSync(ROOM + '/far.html', far)
@@ -93,6 +93,7 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   $scene = Read-Scene; $look = $t.ElapsedMilliseconds
   if ($l -eq 'look') { $script:from = 'msg_3:t1'; $script:isOver = $false; '= seen ' + [bool]$scene.Pause; continue }
+  if ($l -like 'near *') { $b = if ($scene.Pause) { $scene.Pause } else { $scene.Resume }; $w = $b.Cached.Name; $t.Restart(); Push-Button $b; $r = Push-Sure $b ($w -eq 'Pause') -1; '= ' + $r + ' ' + $t.ElapsedMilliseconds + ' ' + $script:sure; continue }
   $r = Push-Far $scene ($l -eq 'pause')
   '= ' + $r + ' ' + [bool]($scene.Pause -or $scene.Resume) + ' ' + $look + ' ' + $t.ElapsedMilliseconds + ' ' + $script:why
 }`, l => { if (l.startsWith('= ')) tell(l.slice(2)) })
@@ -111,6 +112,13 @@ for (const [what, to, name] of [['pause', 9000, 'far below'], ['resume', 9000, '
   is(`${what}, ${name}: its button had left the page`, there === 'False'); is(`${what}, ${name}: pressed there, once`, done === 'True' && (await js('clicks.join()')) === (what === 'pause' ? 'Pause 3' : 'Resume 3'), `${done} ${why} ${await js('clicks.join()')}`)
   const [a, b] = [before, after].map(e => e.split(',').map(Number)); is(`${what}, ${name}: the same before the eyes`, a[0] === b[0] && Math.abs(a[1] - b[1]) <= 3, `${before} -> ${after}`)
 }
-console.log('        elsewhere for about (ms):', ways.join(' ')); second.stdin.end()
+console.log('        elsewhere for about (ms):', ways.join(' '))
+// In view: whether a press was taken is seen soon, and one that comes to nothing is made again.
+await js('log.scrollTop=1300;1'); await wait(700); const took = []
+for (const lost of [0, 0, 0, 0, 1, 1]) {
+  await js(`clicks=[];lose=${lost};1`); const [done, , sure] = (await say('near ' + lost)).split(' '); await wait(120)
+  is(lost ? 'a press that comes to nothing is made again' : 'a press is made once', done === 'True' && (await js('clicks.length')) === 1 && sure.startsWith(lost ? '2yes' : '1yes'), `${done} ${sure} ${await js('clicks.join()')}`); if (!lost) took.push(sure.split('/')[1])
+}
+console.log('        the button had its new name after (ms):', took.join(' ')); second.stdin.end()
 console.log(`        a press takes ${slow.toSorted((a, b) => a - b)[slow.length >> 1]} ms, at most ${Math.max(...slow)}; seen elsewhere for a moment: ${flick.filter(Boolean).length} of ${flick.length} times`)
 await send('Browser.close'); helper.stdin.end(); await wait(500); end()

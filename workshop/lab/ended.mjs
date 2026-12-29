@@ -25,7 +25,7 @@ d.title('the app has ended the reading meanwhile'); await d.act('pause'); await 
 n = page.said.length; await d.act('resume'); is('it is read anew', now.state === 'reading' && now.total < 0.5, now.words); is('by one press', d.clicks(n).join() === 'Read aloud of msg_A', d.clicks(n)); await back('read anew')
 await wait(900); await d.look(); is('and is heard', now.state === 'reading' && now.total > 0.5, now.words)
 d.title('the far button says Pause all the while')
-// The stand-in keeps that word where its page goes within 15 ms of the press.
-d.tell('scroll 0'); await wait(200); await d.look(); await d.act('pause'); d.tell(LOST); d.tell('scroll 0'); await wait(200); d.tell('scroll ' + FAR); d.tell(NEAR); await away(); is('the player takes it for paused', now.state === 'paused', now.words)
+// Let go on by hand, say, and unnoticed.
+d.tell('scroll 0'); await wait(200); await d.look(); await d.act('pause'); await wait(100); await away(); d.tell('unseen msg_A Pause'); is('the player takes it for paused', now.state === 'paused', now.words)
 n = page.said.length; await d.act('resume'); is('it is taken for read on', now.state === 'reading', now.words); is('with no press', !d.clicks(n).length, d.clicks(n)); await back('read on already')
 await d.end(); end()

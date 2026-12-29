@@ -76,7 +76,7 @@ public static class PageLab {
       waveOutPrepareHeader(h, head, 48); waveOutWrite(h, head, 48); slot = (slot + 1) % Count;
     }
   }
-  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static ScrollViewer view; static ScrollChangedEventHandler deep; static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
+  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static ScrollViewer view; static ScrollChangedEventHandler deep; static int edge, lose, drawn = 15; static bool isLeaving; static Action look = delegate { }; static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
   static void Tell(string what) { Console.WriteLine(((long)(DateTime.UtcNow - began).TotalMilliseconds) + " " + what); Console.Out.Flush(); }
   static UserControl Row(string id) {
     var b = new Speaker { Content = "Read aloud", Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); };
@@ -101,9 +101,12 @@ public static class PageLab {
   }
   static void Later(int ms, Action what) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += delegate { t.Stop(); what(); }; t.Start(); }
   static void Clicked(string id, Button b) {
-    string was = (string)b.Content; Tell("clicked " + was + " of " + id);
+    string was = (string)b.Content;
+    // Presses that come to nothing; with the row out of the page by then, or not.
+    if (lose > 0) { lose--; Tell("lost " + was + " of " + id); if (isLeaving) { edge = (int)view.VerticalOffset - 1; Later(5, look); } return; }
+    Tell("clicked " + was + " of " + id);
     // As the page draws: a moment later.
-    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) }; t.Tick += delegate { t.Stop();
+    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(drawn) }; t.Tick += delegate { t.Stop();
       if (was == "Read aloud") { away.Clear(); isTone = false; Interlocked.Exchange(ref played, 0); isCut = true; foreach (var one in speakers) one.Value.Content = one.Value == b ? "Pause" : "Read aloud"; Interlocked.Exchange(ref soundAt, DateTime.UtcNow.AddMilliseconds(latency + redial).Ticks); isTone = true; if (redial > 0) { Later(100, delegate { if ((string)b.Content == "Pause") b.Content = "Stop"; }); Later(100 + redial, delegate { if ((string)b.Content == "Stop") b.Content = "Pause"; }); } }
       else if (was == "Stop") { isTone = false; isCut = true; b.Content = "Read aloud"; }
       else if (was == "Pause") { isTone = false; isCut = true; b.Content = "Resume"; } else { b.Content = "Pause"; Interlocked.Exchange(ref soundAt, 0); isTone = true; } }; t.Start();
@@ -121,8 +124,11 @@ public static class PageLab {
       if (view == null) { var all = (StackPanel)page.Parent; all.Children.Remove(page); view = new ScrollViewer { Height = 200, Content = new StackPanel { Children = { page, new Border { Height = 3000 } } } }; all.Children.Insert(0, view); view.UpdateLayout(); }
       Speaker.IsWeb = true; Speaker.Chosen = null; view.ScrollToVerticalOffset(int.Parse(p[1])); view.UpdateLayout();
     }
-    if (p[0] == "deep") { int edge = int.Parse(p[1]); string all = line.Substring(line.IndexOf(p[1]) + p[1].Length); string[] sides = all.Split('|'); bool? isNear = null; page.Height = 300;
-      Action look = delegate { bool near = view.VerticalOffset < edge; if (isNear == near) return; isNear = near; Do("page " + sides[near ? 0 : 1].Trim()); }; if (deep != null) view.ScrollChanged -= deep; deep = delegate { Later(40, look); }; view.ScrollChanged += deep; look(); }
+    if (p[0] == "deep") { edge = int.Parse(p[1]); string all = line.Substring(line.IndexOf(p[1]) + p[1].Length); string[] sides = all.Split('|'); bool? isNear = null; page.Height = 300;
+      look = delegate { bool near = view.VerticalOffset < edge; if (isNear == near) return; isNear = near; Do("page " + sides[near ? 0 : 1].Trim()); }; if (deep != null) view.ScrollChanged -= deep; deep = delegate { Later(40, look); }; view.ScrollChanged += deep; look(); }
+    if (p[0] == "lose") { lose = int.Parse(p[1]); isLeaving = p.Length > 2; }
+    if (p[0] == "unseen") away[p[1]] = p[2];
+    if (p[0] == "drawn") drawn = int.Parse(p[1]);
     if (p[0] == "open") Doc.Url = "https://claude.ai/epitaxy/local_" + p[1];
     if (p[0] == "place") { view.UpdateLayout(); Tell("place " + Math.Round(view.VerticalOffset)); }
     if (p[0] == "low") isLow = true;

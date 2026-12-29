@@ -93,6 +93,11 @@ cannot. A line `!` comes unasked when a button changed.
     `trip=` in the log says what was met there, and after how many ms: `pause` or `resume`
     (pressed), `ended` (it says "Read aloud" again), `reading` (read on already), `other`
     (another reply is read), `lost` (not found), `broke` (an error); `-` where there was none.
+  - **Some presses come to nothing** (96). In a call `Push-Sure` looks after each one whether the
+    button has its new name (`Test-Taken`, half a second at the most), and presses again.
+    `press=` in the log: how often it was pressed in the page, what came of the last one (`yes`,
+    `same`: the old name still, `gone`: the button has left the page), and after how many ms.
+    `press=1yes/12` is how it should be. `trip=paused`: it was paused there already.
   - The app keeps "paused" apart from the row (read in its code): it is not lost as a row leaves.
   - The page's address (`…/epitaxy/local_<number>`, seen) says which conversation is open.
   - The focus stays on the button, as before: after a press it is no longer in the message

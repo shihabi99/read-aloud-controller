@@ -80,6 +80,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.12** Play in a voice call, where the app has ended a paused reading and the reply is far
   away: it is read anew from its beginning, instead of "could not get to it" (94). No silence is
   left on the recording where Play could not go on (95).
+- **0.24.13** Stop and start in a voice call: after each press the player looks whether the app has
+  taken it, and presses again where it has not. It no longer says "paused" while the app reads on (96).
 
 ## Where one could go on
 
