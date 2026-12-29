@@ -20,7 +20,7 @@ for (const [where, width, size, name] of [['wide', 860, 'large', 'Speed '], ['na
 // In the smallest windows of each kind.
 for (const width of [400, 403.2, 622, 630]) {
   const all = shape.shapeOf({ width, pos: 0, pull: 0, size: 0, isTelling: false, isMoreOpen: false, isWhole: true, isNewer: true, dots: 'none' }).spots.filter(one => one.key !== 'line' && one.key !== 'reload').sort((a, b) => a.x - b.x)
-  is(`no button over the next one at ${width}`, all.every((one, i) => !i || one.x >= all[i - 1].x + all[i - 1].w - 0.01), all.map(one => [one.key, one.x, one.w]))
+  is(`no button over the next one at ${width}`, all.every((one, i) => all.slice(0, i).every(b => one.x >= b.x + b.w - 0.01 || one.y >= b.y + b.h - 0.01 || b.y >= one.y + one.h - 0.01)), all.map(one => [one.key, one.x, one.w]))
 }
 const s = await open(player({ ...whole }))
 const [fx, fy] = await s.at('Speed 1×'), fills = [(await sliding(s, 'Speed 1×')).filled]

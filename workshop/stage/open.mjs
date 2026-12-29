@@ -38,7 +38,7 @@ const port = await new Promise((done, no) => {
 
 const levels = Array.from({ length: 120 }, (_, i) => String(20 + Math.round(75 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.31 + 1)))).padStart(2, '0')).join('')
 /** What the hooks module gives the player to draw. */
-export const player = (now = {}, more = {}) => ({ player: { status: 'paused', at: 24, total: 61, load: 'more', isNewer: false, isOther: false, speed: 1, levels: now.load === 'whole' ? levels : '', report: 1, after: '', ...now }, size: 'large', isWriting: false, ...more })
+export const player = (now = {}, more = {}) => ({ player: { status: 'paused', at: 24, total: 61, load: 'more', isNewer: false, isOther: false, isAway: false, speed: 1, levels: now.load === 'whole' ? levels : '', report: 1, after: '', ...now }, size: 'large', isWriting: false, ...more })
 
 export const open = async (props = player(), { dark = true, width = 860, calm = false } = {}) => {
   page = pageOf(dark, width)

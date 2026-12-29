@@ -31,7 +31,7 @@ public static class Room {
   public static bool WantsKeys { get { lock (gate) return guests.Exists(delegate(Guest one) { return one.WantsKeys; }); } }
   static bool Is(string line, string start) { return line.StartsWith(start, StringComparison.Ordinal); }
   static bool IsShortcut(string line) { return line == ~!key~ || line == ~!back~ || line == ~!forward~; }
-  static bool IsPress(string line) { return Is(line, ~seek ~) || Is(line, ~move ~) || Array.IndexOf(new string[] { ~pause~, ~resume~, ~start~, ~again~, ~press~, ~new~, ~newest~, ~retry~, ~reload~ }, line) >= 0; }
+  static bool IsPress(string line) { return Is(line, ~seek ~) || Is(line, ~move ~) || Array.IndexOf(new string[] { ~pause~, ~resume~, ~start~, ~again~, ~press~, ~new~, ~newest~, ~retry~, ~reload~, ~goto~ }, line) >= 0; }
   static void Run(ThreadStart what) { var one = new Thread(what); one.IsBackground = true; one.Start(); }
 
   // Comes back once this helper is the host.

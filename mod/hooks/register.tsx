@@ -5,7 +5,7 @@ import type { Act, Load, Player, PlayerStatus, Size } from '../types'
 import { PRESSER_SCRIPT, PRESSER_START } from './presser'
 import { HALF_ROW, OVER, SIZES, SPEEDS, UNDER } from './shape'
 
-const NOTHING: Player = { status: 'idle', at: 0, total: 0, load: 'none', isNewer: false, isOther: false, speed: 1, levels: '', report: 0, when: 0, after: '' }
+const NOTHING: Player = { status: 'idle', at: 0, total: 0, load: 'none', isNewer: false, isOther: false, isAway: false, speed: 1, levels: '', report: 0, when: 0, after: '' }
 
 const player = atom({ plugin: 'read-aloud-control', key: 'player' } as const, NOTHING)
 const isHidden = atom({ plugin: 'read-aloud-control', key: 'isHidden' } as const, false)
@@ -30,7 +30,11 @@ const NO_BUTTON =
 const FAR =
   'In a call the player needs the button under the reply, and could not get to it. Scroll to the reply, then press again.'
 const ELSEWHERE =
-  'This reply is in another conversation. In a call it can only be stopped or started there: open it, then press again.'
+  'This reply is in another conversation. In a call it can only be stopped or started there: press Go to reply, then press again.'
+const NOT_AWAY = 'This reply is in the conversation you have open.'
+const NO_REPLY = 'There is no reply to go to yet.'
+const NOT_OPENED =
+  'The conversation could not be opened. It may have been archived or deleted, or the app does not allow such links.'
 const TOO_FAR = 'The new reply is too far away. Scroll down to it, then press New reply again.'
 const NOT_HERE = 'This reply is not in the page right now. Scroll to it, then press Reload again.'
 const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
@@ -67,6 +71,7 @@ let levels = ''
 let after = ''
 let isPicturing = false
 let isSaving = false
+let isGoing = false
 let isChecking = false
 let missed = 0
 let watch: { cancel: () => void; ms: number } | null = null
@@ -199,6 +204,9 @@ const keepWatch = ($: EngineInterface, ms: number) => {
 }
 
 const RESYNC_MS = 30_000
+// How often, and how many times, it is looked whether the conversation has opened.
+const OPENING_MS = 500
+const MOST_OPENING = 10
 
 /** How a report stands `late` milliseconds on; the bar moves on alike. While
  *  the app gets its sound ready there is nothing to move. */
@@ -219,6 +227,7 @@ const isAsDrawn = (last: { now: Player; when: number }, now: Player, when: numbe
     old.load === now.load &&
     old.levels === now.levels &&
     old.isOther === now.isOther &&
+    old.isAway === now.isAway &&
     old.isNewer === now.isNewer &&
     old.speed === now.speed &&
     old.total > 0 === now.total > 0
@@ -282,15 +291,20 @@ const dropLost = async ($: EngineInterface, answer: string) => {
   await show($, { ...NOTHING, speed })
 }
 
+/** Whether it says that the conversation of the reply is not open; a helper from before
+ *  0.25 never does. */
+const isAwayIn = (answer: string): boolean => answer.split(' ').slice(4).includes('away')
+
 /** Takes in an answer; the words to show the person when it is a problem. */
 const take = async ($: EngineInterface, answer: string): Promise<string> => {
   const [word, at, total, code, other] = answer.split(' ')
+  const isAway = isAwayIn(answer)
   if (isStatus(word)) {
     missed = 0
     failures = 0
     const load = LOADS[Number(code)] ?? 'none'
     if (load !== 'whole') levels = ''
-    const now = { status: word, at: Number(at) || 0, total: Number(total) || 0, load, isNewer: other === 'new', isOther: other === 'other', speed, levels, report: 0, when: 0, after }
+    const now = { status: word, at: Number(at) || 0, total: Number(total) || 0, load, isNewer: other === 'new', isOther: other === 'other', isAway, speed, levels, report: 0, when: 0, after }
     // With more presses to come this is not where it will stand: not shown.
     if (waiting > 1) [latest, latestAt] = [now, await $.clock.now()]
     else await show($, now)
@@ -326,6 +340,9 @@ const check = async ($: EngineInterface) => {
       if (failures >= MOST_FAILURES) keepWatch($, REST_MS)
       failures = 0
       // Out of the page for a while (Claude is working): keep what was shown.
+      // Also where the open conversation has no button at all.
+      const isAway = isAwayIn(answer) && (latest.total > 0 || latest.status !== 'idle')
+      if (answer.startsWith('none') && isAway !== latest.isAway) await showAgain($, { isAway })
       if (++missed === 60) await show($, { ...latest, ...(latest.load === 'whole' ? { status: 'done' } : { status: 'idle', load: 'none' }) })
     }
   } finally {
@@ -439,6 +456,26 @@ const save = async ($: EngineInterface): Promise<string> => {
     : `The sound could not be saved: ${answer.replace(/^error /, '').slice(0, 160)}`
 }
 
+/** Opens the conversation the reply is in; the words to show where that fails. The app
+ *  says nothing of a link that leads nowhere, so it is looked whether it has opened. */
+const goTo = async ($: EngineInterface): Promise<string> => {
+  if (!latest.isAway) return latest.total > 0 || latest.status !== 'idle' ? NOT_AWAY : NO_REPLY
+  if (isGoing) return ''
+  isGoing = true
+  try {
+    if ((await ask($, 'goto')) !== 'went') return NOT_OPENED
+    for (let i = 0; i < MOST_OPENING; i++) {
+      await $.clock.sleep(OPENING_MS)
+      await check($)
+      if (!latest.isAway) return ''
+    }
+
+    return NOT_OPENED
+  } finally {
+    isGoing = false
+  }
+}
+
 /** A new speed; the pitch of the voice stays. */
 const changeSpeed = async ($: EngineInterface, to: number, isPulled: boolean): Promise<string> => {
   // A pull goes over several: what it waits for is said at the first one only.
@@ -477,6 +514,7 @@ const run = async ($: EngineInterface, { word, to, size: chosen, speed: pulled, 
   if (word === 'start' || word === 'again' || word === 'newest' || word === 'retry') return act($, word, by)
   if (word === 'reload') return reload($, by)
   if (word === 'save') return save($)
+  if (word === 'goto') return goTo($)
 
   return word === 'speed' ? changeSpeed($, SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1, false) : ''
 }
@@ -485,8 +523,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'read-aloud',
-      description: "Start, pause or resume the app's Read aloud (Ctrl+Shift+Space in any program), go back or forward 10 s (Ctrl+Shift+Alt+Left or Right), load the reply again, or hide its player",
-      argumentHint: 'new | back | forward | reload | hide | show',
+      description: "Start, pause or resume the app's Read aloud (Ctrl+Shift+Space in any program), go back or forward 10 s (Ctrl+Shift+Alt+Left or Right), load the reply again, go to the conversation it is in, or hide its player",
+      argumentHint: 'new | back | forward | reload | go | hide | show',
       immediate: true,
     })
     const wasHidden = (await $.store.get('isHidden')) === true
@@ -535,8 +573,9 @@ export const register: Register = on => {
 
       return { text: word === 'hide' ? 'Player hidden. /read-aloud show brings it back.' : 'Player shown.' }
     }
+    if (word === 'go') return { text: (await goTo($)) || 'The conversation of the reply is open.' }
     if (word !== '' && word !== 'new' && word !== 'back' && word !== 'forward' && word !== 'reload') {
-      return { text: 'Use /read-aloud alone to start or pause, or add new, back, forward, reload, hide or show.' }
+      return { text: 'Use /read-aloud alone to start or pause, or add new, back, forward, reload, go, hide or show.' }
     }
     const problem = await (word === '' || word === 'new' ? act($, word || 'press') : word === 'reload' ? reload($) : step($, word === 'back' ? -STEP : STEP))
 

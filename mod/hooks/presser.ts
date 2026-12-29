@@ -15,6 +15,9 @@ import { TAPE_SOURCE } from './tape'
 //                  the new one is all there
 //   seek <second>  go to that second of what was heard
 //   move <seconds> back or forward from where the sound is
+//   goto           have the app open the conversation of the reply on the tape; answers
+//                  "= went" once the app was asked, "= nowhere" where it is not known.
+//                  Whether it opened the next looks say: "away" is gone then
 //   save           the tape as a file in Downloads; answers "= saved <name>"
 //   picture <n>    how loud it is along the tape: "= picture <2 digits each>"
 //   speed <times>  how fast the tape plays; no answer, like the next two
@@ -37,7 +40,8 @@ import { TAPE_SOURCE } from './tape'
 // none (no button in the page) or error. A last word "new" says that a newer
 // reply waits, "other" that another one is in view; after "none" it says why a press in a
 // call was not possible: "far", the reply's button was not found in the page, "elsewhere",
-// another conversation is open. The app's sound is kept in memory
+// another conversation is open. After all that "away" says that the reply on the tape is in a
+// conversation that is not open. The app's sound is kept in memory
 // only while it reads. A line "!" comes unasked, the moment the label
 // of a read-aloud button changes or a replay runs out, and "!key" as Ctrl+Shift+Space
 // is pressed, "!back" and "!forward" as Ctrl+Shift+Alt with the left or right arrow
@@ -168,6 +172,44 @@ public class Reply {
       foreach (AutomationElement one in AutomationElement.FromHandle(window).FindAll(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document))) if (Address(one) == page) return 1;
       return 0;
     } catch { return -1; }
+  }
+  // The conversation of the reply on the tape, for the way back to it: found once for each
+  // reply, from a button of its own.
+  static readonly object gate = new object(); static string home = ~~, homeOf = ~~;
+  public static void Keep(string reply, AutomationElement button) {
+    lock (gate) if (homeOf == reply && home != ~~) return;
+    string at = ~~; try { if (string.Join(~.~, Array.ConvertAll(button.GetRuntimeId(), n => n.ToString())) == known) at = page; } catch { }
+    if (at == ~~) try { var up = button; for (int i = 0; i < 60 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) if (up.Current.ControlType == ControlType.Document) { at = Address(up); break; } } catch { }
+    lock (gate) { home = at; homeOf = reply; wasAway = false; if (eye == null) { eye = new Thread(Watch); eye.IsBackground = true; eye.Start(); } }
+  }
+  public static void Forget() { lock (gate) { home = homeOf = ~~; wasAway = false; } }
+  // Its name, as the app's own links have it; nothing where it is of another kind.
+  public static string Home(string reply) { lock (gate) { var name = System.Text.RegularExpressions.Regex.Match(homeOf == reply ? home : ~~, ~/(local_[A-Za-z0-9-]{1,64})$~); return name.Success ? name.Groups[1].Value : ~~; } }
+  // Whether another conversation is open than that of the reply. Windows does not tell of it,
+  // and the page may be slow to say: it is asked beside all else, so no look waits for it.
+  public static IntPtr Window; static volatile bool wasAway; static Thread eye;
+  public static bool IsAway(string reply) { lock (gate) return homeOf == reply && wasAway; }
+  // 1: that one is open, 0: another is, -1: no page says.
+  static int Ask(AutomationElement[] pages, string home) { int said = -1; foreach (var one in pages) try { string at = Address(one); if (at == home) return 1; if (at != ~~) said = 0; } catch { } return said; }
+  // To look for the pages in the window takes 0.14 s, to ask a known one for its address
+  // 0.2 ms: so they are kept, and looked for again where none answers, and now and then.
+  // Where it cannot be told, as the page is being built, it is as before.
+  static void Watch() {
+    var pages = new AutomationElement[0]; IntPtr of = IntPtr.Zero; var since = DateTime.MinValue;
+    for (;;) {
+      Thread.Sleep(400);
+      string name; IntPtr window; lock (gate) { name = home; window = Window; }
+      if (name == ~~ || window == IntPtr.Zero) continue;
+      int open = of == window ? Ask(pages, name) : -1; double age = (DateTime.UtcNow - since).TotalSeconds;
+      if (of != window || open < 0 && age > 1 || open == 0 && age > 10) try {
+        since = DateTime.UtcNow;
+        var found = AutomationElement.FromHandle(window).FindAll(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+        pages = new AutomationElement[found.Count]; found.CopyTo(pages, 0); of = window; open = Ask(pages, name);
+      } catch { }
+      bool isNews = false;
+      lock (gate) if (open >= 0 && name == home && wasAway != (open == 0)) { wasAway = open == 0; isNews = true; }
+      if (isNews) { Console.Out.WriteLine(~!~); Console.Out.Flush(); }
+    }
   }
   // Whether the part that scrolls is still in the page, and to be seen. One that was taken
   // out may go on answering.
@@ -527,7 +569,7 @@ function Get-Scene {
   $scene = @{ Pause = $null; Resume = $null; Target = $null; Want = $null; CanLoad = $false; IsBusy = $false; IsBlocked = $false; IsCall = $false; IsDialing = $false; Rows = @(); Others = @(); Last = $null }
   $window = Get-AppWindow
   if (-not $window) { return $scene }
-  if ($hasEar) { try { [Ear]::Listen($window) } catch { } }
+  if ($hasEar) { [Reply]::Window = $window; try { [Ear]::Listen($window) } catch { } }
   $use = $cache.Activate()
   try {
     $root = $A::FromHandle($window)
@@ -927,6 +969,24 @@ function Test-Sounding { return $hasTape -and [Tape]::IsOn -and [Tape]::LoudAgo 
 function Find-Own($scene) {
   foreach ($one in $scene.Others) { if ((Get-Name $one) -ceq $script:from) { return $one } }
 }
+# The reply on the tape is in a conversation that is not open.
+# Only the address of the page counts: the rows of the one before may stand there a moment
+# longer, and one that was made from another shows the same replies.
+function Test-Elsewhere($scene) {
+  if (-not $hasEar -or -not $script:from) { return $false }
+  if ($scene) { foreach ($one in $scene.Rows) { if ((Get-Name $one) -ceq $script:from) { [Reply]::Keep($script:from, $one); break } } }
+  return [Reply]::IsAway($script:from)
+}
+# Hands a link to Windows, as a click on one does. The app's own link for a conversation
+# opens it in the window that is there; one that was archived or deleted it does not
+# open: it shows its start page then, and says nothing.
+function Open-Link([string]$to) { [void][Diagnostics.Process]::Start($to) }
+function Open-Home {
+  $name = if ($hasEar -and $script:from) { [Reply]::Home($script:from) }
+  if (-not $name) { return 'nowhere' }
+  Open-Link ('claude://code/continue?session=' + $name)
+  return 'went'
+}
 # The reply being read is not in the page (another conversation is open, say),
 # but its sound still comes in.
 function Test-Gone($scene) {
@@ -1102,6 +1162,7 @@ function Test-Ignored($scene) {
   return $true
 }
 function Clear-All {
+  if ($hasEar) { [Reply]::Forget() }
   if (-not $hasTape) { return }
   [void][Tape]::Still()
   $script:isIgnored = Get-Quiet
@@ -1715,6 +1776,7 @@ $script:holder = 0
 $script:isBegun = $false
 $stood = ''
 $other = ''
+$isAway = $false
 while ($null -ne ($line = [Room]::Next())) {
   if ($line -like 'speed *') { if ($hasTape) { [Tape]::Speed = [double]::Parse($line.Substring(6), $plain) }; [Room]::Pass('!' + $line); continue }
   if ($line -eq 'turn') { $script:turnAt = [DateTime]::UtcNow; continue }
@@ -1725,6 +1787,13 @@ while ($null -ne ($line = [Room]::Next())) {
     try { $answer = if ($line -eq 'save') { Save-Tape } else { 'picture ' + [Tape]::Picture([int]$line.Substring(8)) } } catch { $answer = 'error ' + ($_.Exception.Message -replace '\\s+', ' ') }
     [Console]::Out.WriteLine('= ' + $answer)
     [Console]::Out.Flush()
+    continue
+  }
+  if ($line -eq 'goto') {
+    try { $answer = Open-Home } catch { $answer = 'error ' + ($_.Exception.Message -replace '\\s+', ' ') }
+    [Console]::Out.WriteLine('= ' + $answer)
+    [Console]::Out.Flush()
+    try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' goto by ' + [Room]::By + ' -> ' + $answer.Split(' ')[0] + [Environment]::NewLine) } catch { }
     continue
   }
   try {
@@ -1742,6 +1811,8 @@ while ($null -ne ($line = [Room]::Next())) {
       if (($state -eq 'idle' -and ((Test-Whole) -or (Test-Unseen))) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
       if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
       if ($state -eq 'none' -and $script:why) { $other = $script:why }
+      # Without this the player still does all else: never an error of the whole look.
+      try { $isAway = Test-Elsewhere $script:scene } catch { $isAway = $false }
       $stood = $state
     }
     $total = if ($hasTape) { [Tape]::Total } else { 0 }
@@ -1749,6 +1820,7 @@ while ($null -ne ($line = [Room]::Next())) {
     $load = if ($script:isFailed) { 4 } elseif (Test-Missing) { if ($script:isCut -or $script:wasInUse) { 2 } else { 5 } } elseif (Test-Whole) { 3 } elseif ($script:isOver) { 0 } elseif (Get-Quiet) { 1 } elseif ('paused', 'replaying', 'idle' -ccontains $state) { 6 } else { 0 }
     $state += ' ' + $now.ToString('0.00', $plain) + ' ' + $total.ToString('0.00', $plain) + ' ' + $load
     if ($other) { $state += ' ' + $other }
+    if ($isAway -and 'far', 'elsewhere' -cnotcontains $other) { $state += ' away' }
   } catch { $load = ''; $state = 'error ' + ($_.Exception.Message -replace '\\s+', ' ') }
   # Turned up whenever it need not be low, whatever became of the last step.
   if (-not (Get-Quiet)) { try { Set-Loud } catch { } }
@@ -1756,7 +1828,7 @@ while ($null -ne ($line = [Room]::Next())) {
   if ($script:isKept) { $script:isKept = $false; [Console]::Out.WriteLine('!kept') }
   [Console]::Out.Flush()
   $id = [string]$script:from
-  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + $(if ($hasEar) { ' click=' + [Mic]::Waited + '/' + [Mic]::Found }) + ' press=' + $script:sure + ' trip=' + $script:trip + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
+  $note = $state.Split(' ')[0] + ' load=' + $load + ' ' + $other + ' cut=' + $script:isCut + ' mic=' + (Test-Held-Mic) + ' over=' + $script:isOver + ' quiet=' + (Get-Quiet) + ' failed=' + $script:isFailed + ' tries=' + $script:tries + ' partial=' + $script:isPartial + ' anew=' + $script:isAnew + $(if ($hasTape) { ' starts=' + [Tape]::Starts + ' first=' + [Tape]::First }) + $(if ($hasEar) { ' click=' + [Mic]::Waited + '/' + [Mic]::Found }) + ' press=' + $script:sure + ' trip=' + $script:trip + ' of=' + $id.Substring([Math]::Max(0, $id.Length - 5)) + ' away=' + $isAway + ' key=' + ($hasEar -and [Keys]::IsOurs) + ' last=' + $script:lastKey.Substring([Math]::Max(0, $script:lastKey.Length - 5))
   if ($line -ne 'find' -or $note -ne $noted) { $noted = $note; try { [IO.File]::AppendAllText($log, [DateTime]::Now.ToString('HH:mm:ss.f') + ' ' + $line + $(if ($line -ne 'find') { ' by ' + [Room]::By }) + ' -> ' + $state + ' ' + $note + [Environment]::NewLine) } catch { } }
 }
 if ($hasTape) { [void][Tape]::Still(); if (Get-Quiet) { try { Stop-Unheard } catch { } }; [Tape]::Halt(); try { Set-Loud } catch { } }

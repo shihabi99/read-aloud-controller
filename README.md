@@ -4,10 +4,10 @@ A small player for Claude Code in the Claude desktop app. It sits above the mess
 controls the app's own "Read aloud", in Claude's own voice: pause, go back, change the speed,
 or save a reply as a sound file.
 
-![The player: a picture of the sound with the current and the total time, and buttons for Reload, Save, Speed, back 10 seconds, pause, forward 10 seconds, New reply and Size](docs/pictures/player.png)
+![The player: a picture of the sound with the current and the total time, and buttons for Go to reply, Reload, Save, Speed, back 10 seconds, pause, forward 10 seconds, New reply and Size](docs/pictures/player.png)
 
 - **Works on:** Windows, with the Claude desktop app in English. It does not work on a Mac.
-- **Version 0.24.15**, made and tried with Claude Code 2.1.358.
+- **Version 0.25.0**, made and tried with Claude Code 2.1.358.
 - **This is an early version.** So far it has been tried on one computer. An update of the
   Claude app can stop it working until the player is updated too. If something goes wrong,
   please [report it](#report-a-problem).
@@ -49,6 +49,8 @@ updates](#automatic-updates) once.
 - **Go back or forward** 10 seconds.
 - **Speed:** slower or faster, from 0.75× to 2×.
 - **New reply** lights up when Claude has written something new. Click it to hear it.
+- **Go to reply** takes you back to the conversation where the voice is playing. It lights up
+  when you are in another one.
 - **Loading goes on while you pause**, and you can see when the whole reply is there.
 - **Reload** loads a reply again if its sound came out wrong.
 - **Save** puts a reply into your Downloads folder as a sound file.
@@ -78,6 +80,7 @@ You can also type these in the message box:
 | `/read-aloud back` | Back 10 seconds |
 | `/read-aloud forward` | Forward 10 seconds |
 | `/read-aloud reload` | Load the reply again |
+| `/read-aloud go` | Open the conversation the reply is in |
 | `/read-aloud hide` | Hide the player. Its shortcuts are off while it is hidden |
 | `/read-aloud show` | Bring the player back |
 
@@ -91,6 +94,10 @@ larger.
 
 **Reload.** Your place in the reply stays. Reload works once the whole reply is loaded, not
 while it is still coming in, because the app has no way to start a reading over.
+
+**Go to reply.** It opens the conversation, but does not scroll to the reply. In a voice call you
+can pause only in the conversation the reply is in: press **Go to reply** first, then pause.
+After an update the button can stay grey until you close the app and open it again.
 
 **Microphone.** The player pauses when you click the microphone, even if you come straight
 from another program. It waits while you use the microphone, and goes on loading afterwards.
@@ -241,7 +248,8 @@ bring it back.
 | No player after installing | Start a new conversation. If it is still missing, close the app completely, also at its icon near the clock, and open it again. It may also be hidden: type `/read-aloud show` |
 | "A hook may approve or rewrite every tool call before you're asked" | See [About the warning when installing](#about-the-warning-when-installing) |
 | "No Read aloud button is loaded right now" | Wait until Claude has finished a reply |
-| "This reply is in another conversation", during a voice call | Open that conversation, then press again. Outside a call you can pause from any conversation |
+| "This reply is in another conversation", during a voice call | Press **Go to reply**, then press again. Outside a call you can pause from any conversation |
+| "The conversation could not be opened" | It may have been archived or deleted. The app itself does not say so |
 | "In a call the player needs the button under the reply" | Scroll to the reply that is being read, then press again |
 | A button has a different name than on this page | The app changes now and then. Use the terminal instead: [install](#way-2-in-a-terminal), [update](#update-in-a-terminal) or [uninstall](#uninstall-in-a-terminal) |
 | The player stopped working after an update of the app | [Update the player](#updating). If there is no new version yet, or it does not help, [report it](#report-a-problem) |

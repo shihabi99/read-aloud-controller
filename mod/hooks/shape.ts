@@ -32,10 +32,12 @@ export const TIP = 16
 /** Narrower than these, the words leave the buttons, then only minimum fits. */
 const NARROW = 622
 const TIGHT = 400
+/** Below this "New" at the end of the line is without its dot: there is no room for it. */
+const SCANT = 236
 /** From here on the row under "More" has room for whole words. */
 export const ROOMY = 524
 
-export type Key = 'save' | 'speed' | 'back' | 'play' | 'forward' | 'new' | 'more' | 'size' | 'retry' | 'reload' | 'line'
+export type Key = 'save' | 'speed' | 'back' | 'play' | 'forward' | 'new' | 'more' | 'size' | 'retry' | 'reload' | 'go' | 'line'
 export type Rect = { x: number; y: number; w: number; h: number }
 type Spot = Rect & { key: Key }
 type Dots = 'none' | 'moving' | 'waits' | 'failed'
@@ -91,18 +93,22 @@ export const shapeOf = (s: Look) => {
   // "Reload" stands at the end of the line. Minimum has it under "More", and on the
   // way there the line takes its place.
   const beyond = (n ? 34 : 92) * (1 - drop)
-  const to = s.width - (n ? 82 : 166) * room - beyond
+  const end = s.width - (n ? 82 : 166) * room - beyond
+  // "Go to reply" has its place before it at every size, lit or grey.
+  const to = end - (n ? 34 : 110)
   const mid = top + (min ? mix(25 - room, 25, drop) : mix(25, 28, big))
   const barTop = mid - barHigh / 2
   const gap = n ? 8 : 12
-  let rest = to - 56
+  const newWide = s.width < SCANT ? 34 : 56
+  let rest = to - (isNewUp ? newWide : 56)
   let dotsWide = s.dots === 'none' ? 0 : thin === 2 ? 25 : 65
   let lineFrom = from + (n ? 38 : 40) + gap
   // Where the line gets too short something makes room for it: the total time
-  // for the dots, the dots for the new reply, and then the time on the left.
+  // for the dots or the line, the dots for the new reply, and then the time on the left.
   const isTight = () => rest - gap - (dotsWide ? dotsWide + DOTS_GAP : 0) - lineFrom < 34
-  const isTimeAway = !isNewUp && dotsWide > 0 && isTight()
-  if (isTimeAway) rest = to + gap
+  const isTimeAway = !isNewUp && isTight()
+  // 6 short of it, so that the round end of the line keeps clear of the orange edge.
+  if (isTimeAway) rest = to + gap - 6
   else if (isNewUp && isTight()) dotsWide = 0
   const isClockAway = isTight()
   if (isClockAway) lineFrom = from + 8
@@ -112,7 +118,8 @@ export const shapeOf = (s: Look) => {
   if (s.dots === 'failed' && dotsWide) put('retry', dots.x, mid - MID / 2, thin === 2 ? 28 : n ? 70 : 76, MID)
   // The sign beside "Size" needs the place of the time in a narrow window.
   const isCovered = n && drop > 0 && s.isTelling
-  if (isNewUp && !isCovered) put('new', rest, mid - MID / 2, 56, MID)
+  if (isNewUp && !isCovered) put('new', rest, mid - MID / 2, newWide, MID)
+  if (!isCovered) put('go', to + (n ? 6 : 8), mid - MID / 2, n ? 28 : 104, MID)
   const time: Rect | null = isNewUp || isCovered || isTimeAway ? null : { x: to - 52, y: mid - TIME / 2, w: 52, h: TIME }
 
   if (isOpen) {
@@ -126,7 +133,7 @@ export const shapeOf = (s: Look) => {
   }
   const beside = n ? 40 : 76
   if (hasSides) {
-    put('reload', to + (n ? 6 : 8), mid - MID / 2, n ? 28 : 84, MID)
+    put('reload', end + (n ? 6 : 8), mid - MID / 2, n ? 28 : 84, MID)
     put('save', 0, low, n ? 32 : 70)
     put('speed', n ? 34 : 76, low, n ? 72 : 124)
     const step = n ? 60 : 66

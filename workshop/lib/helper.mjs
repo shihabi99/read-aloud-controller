@@ -22,6 +22,9 @@ export const scriptOf = (TAPE_SOURCE, app = 'no-such-app') => {
   const ROOM_SOURCE = fs.existsSync(`${MOD}/hooks/room.ts`) ? swap(eval(text('room.ts', 'ROOM_SOURCE')), 'read-aloud-control.room', `${app}.${process.pid}.room`) : ''
   let all = eval(text('presser.ts', 'PRESSER_SCRIPT'))
   for (const [from, to] of [['Get-Process claude', 'Get-Process ' + app], ['read-aloud-control.log', app + '.log'], ['read-aloud-control.press', app + '.press']]) all = swap(all, from, to)
+  // A link would open in the real app: here it is only told. Versions before 0.25 open none.
+  if (/Process\]::Start|claude:\/\//.test(all)) all = swap(all, '[void][Diagnostics.Process]::Start($to)', "[Console]::Out.WriteLine('!link ' + $to); [Console]::Out.Flush()")
+  if (/Process\]::Start|Start-Process|Invoke-Item/.test(all)) throw Error('the helper could still open something in the real app')
   // The shortcut belongs to the real player, whatever a test sends.
   all = all.replace(/(?<!bool )RegisterHotKey\([^)]*\)/g, 'false')
   if (/read-aloud-control\.|Get-Process claude|~claude~/.test(all)) throw Error('a name of the real app is left in the helper')

@@ -98,15 +98,15 @@ const pageOf = (ids, env = process.env) => {
  */
 export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = false, late = 0, slow = 0, lost = '', name = '', isReal = false } = {}) => {
   let answered, isActing = false, isLooking = false, isStale = false, isDeaf = false, timer = null, pace = 0, last = ''
-  const now = { state: '', at: 0, total: 0, load: '', other: '', words: '' }
-  const helper = start(make(isBroken, late, slow, lost, isReal), line => { if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line === '!back' || line === '!forward') (now.jumps ??= []).push(line); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
+  const now = { state: '', at: 0, total: 0, load: '', other: '', isAway: false, words: '' }, links = []
+  const helper = start(make(isBroken, late, slow, lost, isReal), line => { if (line.startsWith('!link ')) links.push(line.slice(6)); else if (line === '!') check(); else if (line === '!key') now.keys = (now.keys ?? 0) + 1; else if (line === '!back' || line === '!forward') (now.jumps ??= []).push(line); else if (line.startsWith('= ')) answered?.(line.slice(2)) })
   if (!isBroken) helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 500)))
   let queue = Promise.resolve()
   const ask = what => queue = queue.then(() => new Promise(done => { answered = done; helper.stdin.write(what + '\n') }))
   const take = (by, words) => {
-    const [state, from, total, load, other = ''] = words.split(' ')
-    Object.assign(now, { state, at: +from, total: +total, load, other, words })
-    const short = [state, load, other].join(' ')
+    const [state, from, total, load, ...rest] = words.split(' '), isAway = rest.includes('away'), other = rest.find(one => one !== 'away') ?? ''
+    Object.assign(now, { state, at: +from, total: +total, load, other, isAway, words })
+    const short = [state, load, ...rest].join(' ')
     if (by !== 'look' || short !== last) console.log('       ', at(), name + by.padEnd(9), words)
     last = short
     if (state === 'none' || state === 'error') return
@@ -131,6 +131,8 @@ export const open = async (ids, { page = pageOf(ids), slowly = 0, isBroken = fal
   const WORD = { idle: 'start', none: 'start', done: 'again', reading: 'pause', replaying: 'pause', paused: 'resume' }
   const lab = async code => { const l = (await ask('lab ' + code)).slice(4).trim(); if (l.startsWith('ERR')) throw Error(l); return l }
   const me = {
+    /** The links it would have opened in the app. */
+    links,
     now, page, helper, ask, act, look, lab, tell: page.tell,
     /** The player is slow: it does not look by itself, nor at a sign from the helper. */
     deaf: is => { isDeaf = is },

@@ -34,7 +34,7 @@ if (words.includes('--running')) {
   console.log(isRunning ? `RUNNING: version ${plugin(live).version}, and it has looked at the page since it was installed` : since ? 'NOT RUNNING: it is in the folder of this conversation, but has not looked at the page since. Load the skill plugin-authoring and end the turn.' : `NOT RUNNING: it is not in the folder of this conversation, ${live}`)
   // A name that ends in "_" is only a button's: "New reply" cannot work with that.
   const last = isRunning && /last=(\S*)\s*$/.exec(fs.readFileSync(log, 'utf8').trimEnd())?.[1]
-  if (last?.endsWith('_')) console.log('BUT it does not know the newest reply by its name: scrolled up, or the app names it in a new way. Look: node look.mjs')
+  if (last && last.endsWith('_')) console.log('BUT it does not know the newest reply by its name: scrolled up, or the app names it in a new way. Look: node look.mjs')
   process.exit(isRunning ? 0 : 1)
 }
 if (!mod) stop('say which mod: node install.mjs <mod folder> --live <folder>')

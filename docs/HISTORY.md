@@ -85,6 +85,9 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.14** Play stays with the reply just heard, also where that came to its end while another
   conversation was open. Before, it started a reply of the open one (97).
 - **0.24.15** Stop and start in a call also work right after coming back from another conversation (98).
+- **0.25.0** Go to reply: a button that opens the conversation the voice is in, from any other,
+  also in a voice call. Shown on a drawing first. Tried by the person in the app on 29 December:
+  12 presses, each opened the right one in under a second; the voice and the call went on.
 
 ## Where one could go on
 
@@ -103,6 +106,12 @@ mended (86 to 89), more are listed below the table in `workshop/BUGS.md`. For th
 advise, in this order: answers of the helper that say what is possible ("can reload"); a test
 that joins the player and the helper (`helper/lit` is a beginning, for Reload alone); and, step
 by step, one place that makes all decisions, beginning with the microphone.
+
+Go to reply (0.25.0) opens the conversation. Asked for as a second step, and not built: that the
+page then also moves to the reply being read, and that the button is lit too where the reply is
+far away in the same page. `Push-Far`, `Leave` and `Go` in `presser.ts` find a far reply already.
+Still to be seen in the app: the message where the conversation was archived or deleted, and
+whether a half-written message is there again when one comes back.
 
 Ideas that were never asked for, so ask first: other languages than English, more than one window, a picture of what
 is being read in the conversation.

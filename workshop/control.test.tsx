@@ -72,10 +72,10 @@ const COLUMNS = 100
 const CELL = 8.4
 const LOUD = '50'.repeat(120)
 
-type Key = 'play' | 'back' | 'forward' | 'save' | 'speed' | 'new' | 'size' | 'reload'
+type Key = 'play' | 'back' | 'forward' | 'save' | 'speed' | 'new' | 'size' | 'reload' | 'go'
 // Where the buttons of the large player are, in pixels from its left end.
 const AT: Record<Key, number> = {
-  save: 30, speed: 140, back: 345, play: 420, forward: 495, new: 700, size: 805, reload: 798,
+  save: 30, speed: 140, back: 345, play: 420, forward: 495, new: 700, size: 805, reload: 798, go: 698,
 }
 const ROW_Y = 66
 
@@ -110,9 +110,9 @@ const begin = async ($: any) => {
 
   return {
     ui, point,
-    press: (key: Key) => click(AT[key], key === 'reload' ? 28 : ROW_Y),
+    press: (key: Key) => click(AT[key], key === 'reload' || key === 'go' ? 28 : ROW_Y),
     /** A click on the line, at a share of its length. */
-    jump: (share: number) => click(52 + share * (840 - 52 - 68 - 92), 28),
+    jump: (share: number) => click(52 + share * (840 - 52 - 68 - 92 - 110), 28),
     shows: async (text: RegExp) => expect(await ui.find({ type: 'Text', text, in: 'bar' })).toBeDefined(),
     drawn: async () => JSON.stringify(await ui.drawn()),
   }
@@ -280,8 +280,8 @@ test('what failed to load is tried again, by its button or by play at the end', 
   await press('play')
   await clock.settle()
   expect(sent).toEqual(['find', 'retry'])
-  await point('down', 643, 28)
-  await point('up', 643, 28)
+  await point('down', 533, 28)
+  await point('up', 533, 28)
   await clock.settle()
   expect(sent).toEqual(['find', 'retry', 'retry'])
   await ui.unmount()
@@ -888,6 +888,81 @@ test('a press in a call that cannot reach the reply says why', async ($, on) => 
   await clock.advance(1000)
   await press('play')
   await clock.settle()
-  expect(toasts[1]).toBe('This reply is in another conversation. In a call it can only be stopped or started there: open it, then press again.')
+  expect(toasts[1]).toBe('This reply is in another conversation. In a call it can only be stopped or started there: press Go to reply, then press again.')
   await ui.unmount()
+})
+
+/** Whether "Go to reply" has the orange edge. */
+const isLit = async (ui: any): Promise<boolean> => {
+  const has = (one: any): any => (one?.props?.borderStyle && JSON.stringify(one.children ?? '').includes('Go to reply') ? one : (one?.children ?? []).map(has).find(Boolean))
+
+  return has(await ui.drawn({ in: 'bar' }))?.props.borderColor === '#d97757'
+}
+
+test('Go to reply opens the conversation of the reply, and is lit only while another one is open', async ($, on) => {
+  let isAway = false
+  const { clock, sent, toasts } = setUp(on, what => (what === 'goto' ? 'went' : `reading 9.00 9.00 0${isAway ? ' away' : ''}`))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  expect(await isLit(ui)).toBe(false)
+  await press('go')
+  await clock.settle()
+  expect(sent).not.toContain('goto')
+  expect(toasts).toEqual(['This reply is in the conversation you have open.'])
+  isAway = true
+  await clock.advance(1100)
+  expect(await isLit(ui)).toBe(true)
+  await press('go')
+  await press('go')
+  await clock.settle()
+  expect(sent.filter(what => what === 'goto').length).toBe(1)
+  isAway = false
+  await clock.advance(1100)
+  expect(await isLit(ui)).toBe(false)
+  await clock.advance(8000)
+  expect(toasts.length).toBe(1)
+  await ui.unmount()
+})
+
+test('Go to reply says so where the conversation did not open', async ($, on) => {
+  let answer = 'went'
+  const { clock, toasts } = setUp(on, what => (what === 'goto' ? answer : 'reading 9.00 9.00 0 new away'))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  expect(await isLit(ui)).toBe(true)
+  await press('go')
+  for (let i = 0; i < 12; i++) await clock.advance(500)
+  const words = 'The conversation could not be opened. It may have been archived or deleted, or the app does not allow such links.'
+  expect(toasts).toEqual([words])
+  answer = 'nowhere'
+  await press('go')
+  await clock.settle()
+  expect(toasts).toEqual([words, words])
+  await ui.unmount()
+})
+
+test('Go to reply is lit also where the open conversation has no speaker button', async ($, on) => {
+  let isAway = false
+  const { clock, say } = setUp(on, what => (what.startsWith('picture') ? 'picture ' + LOUD : isAway ? 'none 9.00 9.00 3 away' : 'done 9.00 9.00 3'))
+  const { ui, shows } = await begin($)
+  await clock.advance(100)
+  expect(await isLit(ui)).toBe(false)
+  isAway = true
+  say('!')
+  await clock.settle()
+  expect(await isLit(ui)).toBe(true)
+  await shows(/^0:09$/)
+  isAway = false
+  say('!')
+  await clock.settle()
+  expect(await isLit(ui)).toBe(false)
+  await ui.unmount()
+})
+
+test('/read-aloud go, with no reply there', async ($, on) => {
+  const { clock, sent } = setUp(on, () => 'idle 0.00 0.00 0')
+  await begin($)
+  await clock.advance(100)
+  expect(JSON.stringify(await $.command.run({ command: 'read-aloud', args: 'go' } as never))).toContain('There is no reply to go to yet.')
+  expect(sent).not.toContain('goto')
 })

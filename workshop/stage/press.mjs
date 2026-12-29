@@ -6,8 +6,8 @@ limit(60)
 const same = (what, got, want) => is(what, JSON.stringify(got) === JSON.stringify(want), got)
 const CLEAR = 'rgba(0, 0, 0, 0)', shine = c => /^rgba\(141, 141, 141, 0\.1/.test(c)
 const whole = { status: 'replaying', at: 41, total: 94, load: 'whole' }
-const s = await open(player({ ...whole, isNewer: true }))
-for (const [word, act] of Object.entries({ Save: 'save', 'Speed 1×': 'speed', 'New reply': 'newest', Reload: 'reload' })) {
+const s = await open(player({ ...whole, isNewer: true, isAway: true }))
+for (const [word, act] of Object.entries({ Save: 'save', 'Speed 1×': 'speed', 'New reply': 'newest', 'Go to reply': 'goto', Reload: 'reload' })) {
   if (word === 'Reload') { await s.give({ ...whole }); await wait(80) }
   const [x, y, w, h] = await s.at(word)
   await s.clear()
@@ -26,9 +26,9 @@ for (let i = 0; i < 20; i++) await s.give({ ...whole, at: 42 + i / 10, isNewer: 
 same('no sign is loaded anew through 20 redraws', await s.run('kept.every(e=>e.isConnected)+" "+lost'), 'true 0')
 is('the shine stays through them', shine(await s.back('Speed 1×')), await s.back('Speed 1×'))
 // Nothing takes another button's place, whatever the state.
-const places = () => s.run(`JSON.stringify(words().filter(e=>/^(Save|Speed|10 s|New reply|Size|Reload)/.test(e.textContent)).map(e=>{const r=e.parentElement.getBoundingClientRect();return e.textContent+' '+[r.x,r.y,r.width].map(Math.round)}))`)
+const places = () => s.run(`JSON.stringify(words().filter(e=>/^(Save|Speed|10 s|New reply|Size|Reload|Go to reply)/.test(e.textContent)).map(e=>{const r=e.parentElement.getBoundingClientRect();return e.textContent+' '+[r.x,r.y,r.width].map(Math.round)}))`)
 const spots = new Set()
-for (const now of [whole, { ...whole, isNewer: true }, { ...whole, isOther: true, status: 'done' }, { status: 'paused', load: 'waits' }, { status: 'paused', load: 'failed' }, { status: 'reading', load: 'none' }, { status: 'idle', at: 0, total: 0, load: 'none' }]) { await s.give(now); await wait(250); spots.add(await places()) }
+for (const now of [whole, { ...whole, isNewer: true }, { ...whole, isOther: true, status: 'done' }, { ...whole, isAway: true }, { status: 'reading', load: 'none', isAway: true }, { status: 'paused', load: 'waits' }, { status: 'paused', load: 'failed' }, { status: 'reading', load: 'none' }, { status: 'idle', at: 0, total: 0, load: 'none' }]) { await s.give(now); await wait(250); spots.add(await places()) }
 is('the buttons stay in their places in every state', spots.size === 1, [...spots].join(' / '))
 
 await s.give(whole); await wait(200); await s.clear()
@@ -58,9 +58,9 @@ is('the microphone sign while the microphone is on', await mic())
 await s.give({ status: 'paused', load: 'again' }); await wait(80)
 is('and none while it is only near', !(await mic()) && (await dots()) === 7)
 await s.give({ status: 'idle', at: 0, total: 0, load: 'none' }); await wait(80); await s.clear()
-await s.click(...await s.at('Save')); await s.click(...await s.at('New reply')); await s.click(...await s.at('Reload')); await s.click(back.x, back.y)
+await s.click(...await s.at('Save')); await s.click(...await s.at('New reply')); await s.click(...await s.at('Reload')); await s.click(...await s.at('Go to reply')); await s.click(back.x, back.y)
 const why = await s.acts()
-is('grey ones say why, and do not shine', why.length === 4 && why.every(a => a.say) && (await s.back('Save')) === CLEAR, why)
+is('grey ones say why, and do not shine', why.length === 5 && why.every(a => a.say) && (await s.back('Save')) === CLEAR, why)
 await s.give({ status: 'idle', at: 0, total: 0, load: 'none' }, { isWriting: true }); await wait(80); await s.clear(); await s.click(play.x, play.y)
 is('while Claude writes play says so', /still writing/.test((await s.acts())[0]?.say), await s.acts())
 // Speed held and pulled, with the mouse far outside the player: it shows at once, and stays in its place.

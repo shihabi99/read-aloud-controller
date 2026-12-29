@@ -37,7 +37,7 @@ const WARN = 'error'
 /** As wide as "More": "Less" stands in the same place, and the dots beside it stay. */
 const MORE_WIDE = 36
 
-const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry', 'reload'] as const
+const BUTTONS = ['save', 'speed', 'back', 'play', 'forward', 'new', 'more', 'size', 'retry', 'reload', 'go'] as const
 
 type Guess = { isPlaying: boolean; at: number; since: number; isStarting: boolean; isReloading: boolean; hasBegun: boolean; by: number }
 type Live = {
@@ -337,6 +337,10 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
       guess(true, 0, true)
       send(live, surface, { word: 'newest' })
     },
+    go: () => {
+      if (player.isAway) return send(live, surface, { word: 'goto' })
+      say(player.total > 0 || player.status !== 'idle' ? 'This reply is in the conversation you have open.' : 'There is no reply to go to yet.')
+    },
     more: () => {
       live.isMore = !live.isMore
     },
@@ -457,12 +461,12 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
   const isWhole = now.isWhole
   const isForward = now.has && now.at < now.total - 0.1
   const isDim: Partial<Record<Key, boolean>> = {
-    play: now.isOff, save: !isWhole, back: !now.has, forward: !isForward, new: !player.isNewer && !player.isOther, size: thin === 2, reload: !now.canReload,
+    play: now.isOff, save: !isWhole, back: !now.has, forward: !isForward, new: !player.isNewer && !player.isOther, size: thin === 2, reload: !now.canReload, go: !player.isAway,
   }
   const words: Record<Exclude<Key, 'line'>, string> = {
     play: '', save: thin ? '' : 'Save', back: '10 s', forward: '10 s', new: thin || shape.drop > 0.5 ? 'New' : 'New reply',
     speed: thin && !(live.isMore && width >= ROOMY) ? `${speed}×` : `Speed ${speed}×`,
-    more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', reload: thin ? '' : 'Reload', retry: shape.thin === 2 ? '' : 'Try again',
+    more: thin ? '' : live.isMore ? 'Less' : 'More', size: thin ? '' : 'Size', reload: thin ? '' : 'Reload', go: thin ? '' : 'Go to reply', retry: shape.thin === 2 ? '' : 'Try again',
   }
   const isWideMore = live.isMore && shape.drop > 0.9 && width >= ROOMY
   if (isWideMore) {
@@ -471,7 +475,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     words.save = 'Save'
     words.reload = 'Reload'
   }
-  const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', speed: 'speed', more: 'more', size: 'size', reload: 'reload' }
+  const signs: Partial<Record<Key, Sign>> = { save: 'save', back: 'back', forward: 'forward', speed: 'speed', more: 'more', size: 'size', reload: 'reload', go: 'go' }
 
   // Every sign in both its colors is there all along, and one of them shown: a
   // newly loaded drawing would blink.
@@ -488,7 +492,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     const isGrey = isDim[key] === true
     const isUnder = live.hover === key && !isGrey
     const back = !isUnder ? NOTHING : live.down === key ? PRESSED : SHINE
-    const edge = key === 'new' && player.isNewer ? ORANGE : key === 'retry' ? WARN : (key === 'size' && live.hold) || (key === 'speed' && live.notch) ? ORANGE : NOTHING
+    const edge = (key === 'new' && player.isNewer) || (key === 'go' && player.isAway) ? ORANGE : key === 'retry' ? WARN : (key === 'size' && live.hold) || (key === 'speed' && live.notch) ? ORANGE : NOTHING
     const sign = signs[key]
     const word = words[key]
     const text = word !== '' && (
@@ -498,7 +502,7 @@ const Bar: ClientModule<BarProps, number> = (props, surface) => {
     return (
       <Box {...place(r)} display={spot ? 'flex' : 'none'} borderStyle="single" borderColor={edge} backgroundColor={back} padding={0} alignItems="center" justifyContent="center" gap={6 / CELL} overflow="hidden">
         {key === 'play' && (['play', 'pause'] as const).map(one => draw(one, isGrey, Math.round(r.h * 0.64), (one === 'pause') === now.isPlaying))}
-        {key === 'new' && <Box width={8 / CELL} height={8 / ROW} flexShrink={0} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
+        {key === 'new' && <Box display={r.w < 40 ? 'none' : 'flex'} width={8 / CELL} height={8 / ROW} flexShrink={0} borderStyle="round" borderColor={NOTHING} padding={0} backgroundColor={player.isNewer ? ORANGE : TRACK} />}
         {key === 'retry' && shape.thin === 2 && <Svg source={signOf('retry', 'warn')} alt="Try again" width={14} height={14} />}
         {sign && key !== 'forward' && draw(sign, isGrey, 15)}
         {key === 'more' && text ? <Box width={MORE_WIDE / CELL} flexShrink={0}>{text}</Box> : text}

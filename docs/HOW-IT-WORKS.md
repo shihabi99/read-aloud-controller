@@ -34,11 +34,12 @@ with any update: Claude desktop 20.3155 with Claude Code 2.1.358, December 2026.
 ## What they say to each other
 
 The requests and answers are listed at the top of `mod/hooks/presser.ts`. An answer is
-`= <state> <position> <total> <loading> [new|other]`. Loading: 0 nothing, 1 more comes
+`= <state> <position> <total> <loading> [new|other] [away]`. Loading: 0 nothing, 1 more comes
 in, 2 waits for the microphone or a call, 3 the whole reply is there, 4 failed,
 5 again from the start, 6 the app itself is paused in the middle of the reply. 0 with a reply
 that is over means that it lacks something: that one can be loaded again, 6
-cannot. A line `!` comes unasked when a button changed.
+cannot. `away`: the conversation of that reply is not open. A line `!` comes unasked when a
+button changed, or another conversation was opened.
 
 ## The recording
 
@@ -152,8 +153,27 @@ cannot. A line `!` comes unasked when a button changed.
   turned down, as Claude would not be heard in it: what is missing is loaded after it.
 - In the older voice mode the speaker buttons are named "Read aloud: <reason>" and do
   nothing.
-- Whether a reading goes on when another conversation is opened in the same window was
-  never seen for sure. The helper is built for both.
+- A reading goes on when another conversation is opened in the same window, and so does a voice
+  call (logs of 29 December). The helper is built for both.
+
+## The way back to a conversation
+
+- **The app's own link** `claude://code/continue?session=local_<number>` opens a conversation of
+  this computer (read in the code of 20.3155.2.0, and seen: 0.5 to 0.9 s, 12 of 12 times). The shorter
+  `claude://code/local_<number>` does nothing for these.
+- It changes the page of the main window. A conversation with a window of its own comes to the
+  front instead (read, not seen).
+- For one that was archived or deleted the app shows its start page and says nothing. An
+  organization can switch such links off: then nothing happens (both read, not seen).
+- The number is taken from the page's address when the reply is first found (`Reply.Keep`), and
+  only if it has that form: nothing else ever gets into the link.
+- `Reply.Watch` asks the known pages for their address every 0.4 s, on a thread of its own. To
+  search the window for its pages takes 0.14 s: only where none answers, or every 10 s while
+  another conversation is open. Only the address counts: the rows of the conversation before may
+  stand in the page a moment longer.
+- `goto` hands the link to Windows and does not wait. `register.tsx` looks every half a second,
+  ten times at the most, whether `away` has gone.
+- No test opens such a link: `workshop/lib/helper.mjs` puts a line of text in its place.
 
 ## Several conversations at once
 
@@ -183,6 +203,8 @@ conversation is in view.
   instead. It works once every open conversation has loaded 0.23, in the same way.
 - A host from before 0.24.6 answers 0 where a newer one answers 6: Reload is lit then though it
   can do nothing. An older player takes 6 for 0. Both as it was before.
+- A host from before 0.25 never says `away`: Go to reply stays grey until every open conversation
+  has loaded 0.25. Closing and opening the app does it.
 
 ## Loading a reply again
 
@@ -210,5 +232,7 @@ beginning or a piece is missing, `anew` it is being loaded again, `starts` how o
 was begun (twice for one reply: its beginning was thrown away), `first` after how many ms its
 first sound came (-1: none yet; more than 1500 after a start: look whether something is missing), `click` how
 many ms the last click on the microphone waited, and what the app's button said then
-("Resume": paused; 250 ms or more: not in time; `0/-`: none yet), `of` the reply on the recording, `key` Ctrl+Shift+Space is
-ours, `last` the newest reply. `find` is only the player looking, not a press.
+("Resume": paused; 250 ms or more: not in time; `0/-`: none yet), `of` the reply on the recording, `away` its
+conversation is not open, `key` Ctrl+Shift+Space is ours, `last` the newest reply. A line
+`goto by <number> -> went` is a press on Go to reply: the next lines with `away=` say whether it
+opened. `find` is only the player looking, not a press.

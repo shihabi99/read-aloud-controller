@@ -11,7 +11,27 @@ const LOOK = `window.look=()=>{const c=root(),B=c.getBoundingClientRect(),out=[]
   boxes.forEach(([a,p],i)=>boxes.slice(0,i).forEach(([b,q])=>{if(over(p,q))out.push(a+' over '+b)}));
   for(const e of c.querySelectorAll('div')){if(e.children.length||e.textContent)continue;const r=e.getBoundingClientRect();if(r.width<2||r.height<2||getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')continue;if(isOut(r))out.push('a pill outside');for(const [a,q,own] of boxes)if(!own.contains(e)&&over(r,q))out.push('a pill over '+a)}
   return JSON.stringify([...new Set(out)])}`
-const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole', isNewer: true, speed: 1.25 }, live: { status: 'reading', at: 61, total: 61, load: 'none' }, failed: { status: 'paused', at: 700, total: 754, load: 'failed', speed: 1.75 }, mic: { status: 'paused', load: 'waits' }, rest: { status: 'idle', at: 0, total: 0, load: 'none' }, again: { status: 'paused', at: 700, total: 754, load: 'again', speed: 1.25 } }
+const states = { long: { status: 'replaying', at: 754, total: 754, load: 'whole', isNewer: true, isAway: true, speed: 1.25 }, live: { status: 'reading', at: 61, total: 61, load: 'none', isAway: true }, failed: { status: 'paused', at: 700, total: 754, load: 'failed', speed: 1.75 }, mic: { status: 'paused', load: 'waits' }, rest: { status: 'idle', at: 0, total: 0, load: 'none' }, again: { status: 'paused', at: 700, total: 754, load: 'again', speed: 1.25 } }
+// Where the parts are, reckoned at every width: none over another, and all buttons but "New"
+// in Minimum where they were before "Go to reply" came (0.24.15).
+{
+  const WERE = { 210: { more: 136, size: 176 }, 336: { more: 262, size: 302 }, 411.6: { reload: 383.6, back: 111.8, play: 189.8, forward: 239.8, new: 315.6, size: 377.6 }, 630: { reload: 546, save: 0, speed: 76, back: 206, play: 299, forward: 358, new: 452, size: 560 } }
+  for (const [width, were] of Object.entries(WERE)) {
+    const all = shape.shapeOf({ width: +width, pos: width < 400 ? 2 : 0, pull: 0, size: width < 400 ? 2 : 0, isTelling: false, isMoreOpen: false, isWhole: true, isNewer: false, dots: 'none' }).spots
+    const moved = Object.entries(were).filter(([key, x]) => Math.abs((all.find(one => one.key === key)?.x ?? -99) - x) > 0.01)
+    is(`at ${width} the other buttons stand where they stood`, !moved.length, moved.map(([key]) => key + ' ' + all.find(one => one.key === key)?.x).join())
+  }
+  const bad = new Set(), over = (p, q) => p.x < q.x + q.w - 0.8 && q.x < p.x + p.w - 0.8 && p.y < q.y + q.h - 0.8 && q.y < p.y + p.h - 0.8
+  for (let width = 210; width <= 1200; width += shape.CELL) for (const size of [0, 1, 2]) for (const isNewer of [false, true]) for (const dots of ['none', 'moving', 'waits', 'failed']) {
+    const at = shape.goalOf(size, 0, shape.thinOf(width)), all = shape.shapeOf({ width, pos: at, pull: 0, size, isTelling: false, isMoreOpen: false, isWhole: dots === 'none', isNewer, dots })
+    const parts = [...all.spots, { key: 'line', ...all.line }, all.clock.w && { key: 'clock', ...all.clock }, all.time && { key: 'time', ...all.time }, dots !== 'failed' && all.dots.w && { key: 'dots', ...all.dots }].filter(Boolean)
+    if (!all.spots.some(one => one.key === 'go')) bad.add('no "Go to reply" at ' + Math.round(width))
+    // The round end of the line is 7 to each side.
+    if (dots === 'none' && all.line.x + all.line.w + 7 > all.spots.find(one => one.key === 'go').x - 3) bad.add(`the end of the line on "Go to reply" at ${Math.round(width)}, size ${size}`)
+    parts.forEach((p, i) => { if (p.x < -0.1 || p.x + p.w > width + 0.1) bad.add(p.key + ' outside at ' + Math.round(width)); parts.slice(0, i).forEach(q => { if (over(p, q)) bad.add(`${p.key} over ${q.key} at ${Math.round(width)}, size ${size}, ${dots}${isNewer ? ', new' : ''}`) }) })
+  }
+  is('at every width, size and state: no part over another or outside', !bad.size, [...bad].slice(0, 8).join(' / '))
+}
 const MOTION = 'window.drawn=0;window.eye??=new MutationObserver(m=>{drawn+=m.length});eye.observe(root(),{subtree:true,childList:true,attributes:true,characterData:true})'
 for (const [no, size] of shape.SIZES.entries()) {
   const s = await open(player({}, { size }), { calm: true, dark: no !== 1 })
