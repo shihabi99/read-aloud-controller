@@ -117,8 +117,9 @@ You turn this on once. It needs the `claude` command.
 
 1. Open PowerShell from the Start menu and type `claude`
 2. Type `/plugin` and go to **Marketplaces** with the right arrow key.
-3. Choose **read-aloud-controller**, then **Enable auto-update**.
-4. Close the app and open it again.
+3. Choose **read-aloud-controller**, then **Enable auto-update**. The line then says **Disable
+   auto-update**: it is on.
+4. Close PowerShell. Close the app and open it again.
 
 ### Installed with a ZIP file (way 3)
 
@@ -193,7 +194,7 @@ It sends nothing to the internet.
 A short log without any words of your conversation is kept in the temporary folder,
 as `read-aloud-control.log`.
 
-Version 0.24.8. What changed in each version is in `docs/HISTORY.md`. Made with Claude
+Version 0.24.9. What changed in each version is in `docs/HISTORY.md`. Made with Claude
 Code. This is not a product of Anthropic, and not supported by them.
 
 ## License

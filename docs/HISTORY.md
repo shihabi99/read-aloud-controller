@@ -68,6 +68,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.8** Again only the number, to try the update from a terminal. What 0.24.7 showed: in the
   app, "Check for updates" fetches a new version but does not take it into use, and neither does
   opening the app again. Removing the player and adding it again does.
+- **0.24.9** Again only the number, to see whether it comes by itself with auto-update on. What
+  0.24.8 showed: the two commands in a terminal, and opening the app again, are enough.
 
 ## Where one could go on
 
