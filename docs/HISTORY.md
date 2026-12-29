@@ -82,6 +82,8 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
   left on the recording where Play could not go on (95).
 - **0.24.13** Stop and start in a voice call: after each press the player looks whether the app has
   taken it, and presses again where it has not. It no longer says "paused" while the app reads on (96).
+- **0.24.14** Play stays with the reply just heard, also where that came to its end while another
+  conversation was open. Before, it started a reply of the open one (97).
 
 ## Where one could go on
 

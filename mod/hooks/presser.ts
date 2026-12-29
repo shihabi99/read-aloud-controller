@@ -33,7 +33,7 @@ import { TAPE_SOURCE } from './tape'
 // whole, 4 where the app could not load the rest, 5 while it is loaded again or held for a
 // moment as the pointer is at the microphone, 6 while the app itself is paused in the middle
 // of the reply (0 is one that is over and lacks something, or being heard live); the
-// state one of reading, replaying, paused, done (a whole reply was heard), idle,
+// state one of reading, replaying, paused, done (a reply was heard to its end), idle,
 // none (no button in the page) or error. A last word "new" says that a newer
 // reply waits, "other" that another one is in view; after "none" it says why a press in a
 // call was not possible: "far", the reply's button was not found in the page, "elsewhere",
@@ -955,8 +955,12 @@ function Start-Rest($scene) {
   Start-Sleep -Milliseconds 200
   [void](Set-Quiet)
 }
+# It fell silent with its button out of the page: most likely read to its end, but nobody
+# can tell. Not called whole, but played again like one.
+$script:isUnseen = $false
+function Test-Unseen { return $hasTape -and $script:isOver -and $script:isUnseen -and -not $script:isPartial -and [Tape]::Total -gt 0.5 }
 # The reading is over; whole only where nothing speaks against it.
-function Set-Over([bool]$isEnded) {
+function Set-Over([bool]$isEnded, [bool]$isUnseen = $false) {
   $isAnew = $script:isAnew
   if ($isAnew) {
     $isAtEnd = Test-OldEnd
@@ -972,6 +976,7 @@ function Set-Over([bool]$isEnded) {
   if ($script:isOver) { return }
   $script:isOver = $true
   $script:isWhole = $isWhole
+  if (-not $isAnew) { $script:isUnseen = $isUnseen }
   if ($hasTape) { [Tape]::Trim() }
   # Heard to its end is that also where the new one is a little longer.
   if ($isAnew -and $null -ne $script:at -and ($isAtEnd -or $script:at -gt [Tape]::Total)) { $script:at = [Tape]::Total }
@@ -1232,7 +1237,8 @@ function Get-Found([bool]$isReplaying) {
   if (-not $script:isOver -and (Test-Failed)) { return Set-Failed $isReplaying }
   # Ended while it was paused, or out of sight: maybe not at its last word.
   $isResumed = -not $script:wasPaused -or ($hasEar -and [Ear]::StartedAt -gt $script:pausedAt)
-  Set-Over ($isResumed -and (-not $isGone -or (Test-Ended)))
+  $isSeen = -not $isGone -or (Test-Ended)
+  Set-Over ($isResumed -and $isSeen) ($isResumed -and -not $isSeen)
   if ($held) { return Get-Held $held }
   return 'idle'
 }
@@ -1250,7 +1256,7 @@ function Get-Choice($scene) {
 function Test-Whole { return $hasTape -and $script:isOver -and $script:isWhole -and [Tape]::Total -gt 0.5 }
 # A press of no button in particular plays it again only where it is in view.
 function Test-Held($scene) {
-  if (-not (Test-Whole)) { return $false }
+  if (-not (Test-Whole) -and -not (Test-Unseen)) { return $false }
   return -not $scene -or -not $scene.Target -or (Get-Name (Get-Choice $scene)) -ceq $script:from
 }
 # The app itself, where it cannot be turned down. In a call as for the
@@ -1674,7 +1680,7 @@ while ($null -ne ($line = [Room]::Next())) {
       $script:sure = '-'
       $state = [string](Get-State $line)
       if ($script:isBegun) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
-      if (($state -eq 'idle' -and (Test-Whole)) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
+      if (($state -eq 'idle' -and ((Test-Whole) -or (Test-Unseen))) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
       if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
       if ($state -eq 'none' -and $script:why) { $other = $script:why }
       $stood = $state
