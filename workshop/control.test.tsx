@@ -875,3 +875,19 @@ test("a speed chosen in another conversation's player shows in this one, and is 
   expect(sent.filter(what => what.startsWith('speed'))).toEqual([])
   await ui.unmount()
 })
+
+test('a press in a call that cannot reach the reply says why', async ($, on) => {
+  let why = 'far'
+  const { clock, toasts } = setUp(on, what => (what === 'pause' ? `none 9.00 9.00 0 ${why}` : 'reading 9.00 9.00 0'))
+  const { ui, press } = await begin($)
+  await clock.advance(100)
+  await press('play')
+  await clock.settle()
+  expect(toasts[0]).toBe('In a call the player needs the button under the reply, and could not get to it. Scroll to the reply, then press again.')
+  why = 'elsewhere'
+  await clock.advance(1000)
+  await press('play')
+  await clock.settle()
+  expect(toasts[1]).toBe('This reply is in another conversation. In a call it can only be stopped or started there: open it, then press again.')
+  await ui.unmount()
+})

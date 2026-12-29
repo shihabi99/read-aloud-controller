@@ -1,16 +1,17 @@
-// Whether a real browser page stays where it is when the player presses a button of it,
-// as the stand-in of the lab only plays that. By hand, after a change to the class Place:
-//   node jump.mjs <mod folder>        (half a minute)
+// Whether a real browser page stays where it is when the player presses a button of it, and
+// whether the player finds one that has left the page and comes back, as the stand-in of the
+// lab only plays that. By hand, after a change to the classes Place or Reply:
+//   node jump.mjs <mod folder>        (half a minute; SIZE=500,420 before it: another window)
 // A window of Edge opens far off the screen, with a page of its own. No sound, and
 // neither the app, the keyboard nor the mouse is touched: only where the pointer is, is
 // made up. It is not in the check, as Edge shows in the taskbar meanwhile.
 import fs from 'node:fs'; import { execFileSync } from 'node:child_process'
 import { end, is, limit, ROOM, wait } from './lib/say.mjs'; import { cut, scriptOf, start, swap } from './lib/helper.mjs'; import { edge } from './lib/find.mjs'
-limit(60)
+limit(75)
 const page = `<!doctype html><title>read-aloud-jump</title><style>body{margin:0;height:100vh;display:flex;flex-direction:column}#log{flex:1;overflow:auto}#player{height:60px}</style>
 <div id=log><div style="height:1500px"></div><button id=b aria-label="Read aloud">x</button><div style="height:3000px"></div></div><div id=player>player</div><textarea id=box></textarea><script>n=0;b.onclick=()=>n++</script>`
 fs.writeFileSync(ROOM + '/page.html', page)
-const args = `--user-data-dir="${ROOM}/edge" --remote-debugging-port=0 --no-first-run --no-default-browser-check --disable-extensions --disable-background-networking --disable-features=CalculateNativeWinOcclusion --window-position=-4000,-4000 --window-size=800,700 --app="file:///${ROOM}/page.html"`
+const args = `--user-data-dir="${ROOM}/edge" --remote-debugging-port=0 --no-first-run --no-default-browser-check --disable-extensions --disable-background-networking --force-renderer-accessibility --disable-features=CalculateNativeWinOcclusion --window-position=-4000,-4000 --window-size=${process.env.SIZE ?? "800,700"} --app="file:///${ROOM}/page.html"`
 // 4: shown, but not made the window in front.
 execFileSync('powershell.exe', ['-NoProfile', '-Command', `(New-Object -ComObject WScript.Shell).Run('"${edge()}" ${args}', 4, $false)`], { windowsHide: true })
 let tab
@@ -47,7 +48,7 @@ if (-not $b) { '= no button'; return }
 $b = $b.GetUpdatedCache($cache); [Pointer]::Of = [IntPtr]$w.Current.NativeWindowHandle
 try { [void][Place]::Above($b) } catch { }
 '= ready'
-while ($null -ne ($l = [Console]::In.ReadLine())) { $t = [Diagnostics.Stopwatch]::StartNew(); Push-Button $b; '= ' + $t.ElapsedMilliseconds }`, l => { if (l.startsWith('= ')) answered(l.slice(2)) })
+while ($null -ne ($l = [Console]::In.ReadLine())) { if ($l -eq 'pid') { '= ' + $w.Current.ProcessId; continue }; $t = [Diagnostics.Stopwatch]::StartNew(); Push-Button $b; '= ' + $t.ElapsedMilliseconds }`, l => { if (l.startsWith('= ')) answered(l.slice(2)) })
 helper.stderr.on('data', d => is('the helper runs without errors', false, String(d).slice(0, 400)))
 const first = await ready; if (first !== 'ready') throw Error(first)
 await js('home=0;off=0;(f=()=>{if(Math.abs(log.scrollTop-home)>2)off++;requestAnimationFrame(f)})();1')
@@ -69,5 +70,47 @@ for (let i = 0; i < 12; i++) await stays('just scrolled with the wheel', async (
 await js('grow=setInterval(()=>{const d=document.createElement("div");d.style.height="40px";log.append(d)},100);1')
 for (let i = 0; i < 5; i++) await stays('words arriving below', () => click('player'))
 await js('clearInterval(grow);1')
+
+// The second page leaves out all replies that are far away, as the app does, and guesses
+// their height until they were drawn once. The helper is the whole one, but for its last part.
+const far = `<!doctype html><title>read-aloud-jump</title><style>body{margin:0;height:100vh;display:flex;flex-direction:column}#log{flex:1;overflow:auto;position:relative;overflow-anchor:none}.row{position:absolute;left:0;right:0}</style>
+<div id=log><div id=all style="position:relative"></div></div><button>End call</button><button>Turn off microphone</button><script>
+const N=40,real=i=>300+(i*137)%500,high=Array(N).fill(450);let reads=3,mode='Pause',clicks=[];
+const draw=()=>{let y=0;const from=log.scrollTop-600,to=log.scrollTop+log.clientHeight+600,want=new Map();for(let i=0;i<N;i++){if(y+high[i]>from&&y<to)want.set(i,y);y+=high[i]}all.style.height=y+'px';
+for(const e of [...all.children])if(!want.has(+e.dataset.i))e.remove();let isNew=false;for(const [i,top] of want){let e=all.querySelector('[data-i="'+i+'"]');if(!e){e=document.createElement('div');e.className='row';e.dataset.i=i;e.id='_r_nmu_msg_'+i+'\\u203Amsg_'+i+':t1';e.setAttribute('role','group');e.setAttribute('aria-label','row');e.innerHTML='<div style="height:'+(real(i)-30)+'px"></div><button>Copy</button><button class=s></button>';const b=e.querySelector('.s');b.onclick=()=>{clicks.push(b.textContent+' '+i);mode=mode==='Pause'?'Resume':'Pause';draw()};all.append(e)}
+e.style.top=top+'px';const s=e.querySelector('.s'),name=i===reads?mode:'Read aloud';if(s.textContent!==name)s.textContent=name;if(high[i]!==real(i)){high[i]=real(i);isNew=true}}if(isNew)requestAnimationFrame(draw)};
+log.onscroll=()=>requestAnimationFrame(draw);draw()</script>`
+fs.writeFileSync(ROOM + '/far.html', far)
+await send('Page.enable'); await send('Page.navigate', { url: `file:///${ROOM}/far.html` }); await wait(700)
+const { processInfo } = (await send('SystemInfo.getProcessInfo')).result ?? {}
+const pid = processInfo?.find(p => p.type === 'browser')?.id ?? +(await new Promise(done => { ready = next(); helper.stdin.write('pid\n'); void ready.then(done) }))
+const whole = swap(swap(scriptOf(''), 'Get-Process no-such-app', 'Get-Process -Id ' + pid), '[Room]::Join()', '')
+let tell; const heard = () => new Promise(done => { tell = done }); let first2 = heard()
+const second = start(whole.slice(0, whole.indexOf('$log = Join-Path')) + `
+$script:isCall = $true
+'= ready'
+while ($null -ne ($l = [Console]::In.ReadLine())) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  $scene = Read-Scene; $look = $t.ElapsedMilliseconds
+  if ($l -eq 'look') { $script:from = 'msg_3:t1'; $script:isOver = $false; '= seen ' + [bool]$scene.Pause; continue }
+  $r = Push-Far $scene ($l -eq 'pause')
+  '= ' + $r + ' ' + [bool]($scene.Pause -or $scene.Resume) + ' ' + $look + ' ' + $t.ElapsedMilliseconds + ' ' + $script:why
+}`, l => { if (l.startsWith('= ')) tell(l.slice(2)) })
+second.stderr.on('data', d => is('the whole helper runs without errors', false, String(d).slice(0, 400)))
+is('the whole helper runs', await first2 === 'ready')
+const say = async what => { const said = heard(); second.stdin.write(what + '\n'); return said }
+// What the person has before the eyes: the first row in view, and how far down it is.
+const eyes = () => js('(()=>{const t=log.getBoundingClientRect().top;const e=[...all.children].map(e=>[+e.dataset.i,Math.round(e.getBoundingClientRect().top-t)]).filter(e=>e[1]>-900).sort((a,b)=>a[1]-b[1]).find(e=>e[1]+300>0);return e.join()})()')
+await js('log.scrollTop=1300;1'); await wait(600); is('the reply being read is seen', await say('look') === 'seen True')
+const ways = []
+for (const [what, to, name] of [['pause', 9000, 'far below'], ['resume', 9000, 'the same place'], ['pause', 5000, 'nearer'], ['resume', 14000, 'at the end'], ['pause', 12000, 'below again'], ['resume', 7000, 'and once more']]) {
+  await js(`log.scrollTop=${to};1`); await wait(700)
+  const before = await eyes(); await js('clicks=[];home=log.scrollTop;stop=false;seenAway=0;(z=()=>{if(Math.abs(log.scrollTop-home)>1500)seenAway++;if(!stop)requestAnimationFrame(z)})();1')
+  const [done, there, look, all, why] = (await say(what)).split(' '); await wait(300)
+  const after = await eyes(); ways.push(await js('stop=true;Math.round(seenAway*1000/60)'))
+  is(`${what}, ${name}: its button had left the page`, there === 'False'); is(`${what}, ${name}: pressed there, once`, done === 'True' && (await js('clicks.join()')) === (what === 'pause' ? 'Pause 3' : 'Resume 3'), `${done} ${why} ${await js('clicks.join()')}`)
+  const [a, b] = [before, after].map(e => e.split(',').map(Number)); is(`${what}, ${name}: the same before the eyes`, a[0] === b[0] && Math.abs(a[1] - b[1]) <= 3, `${before} -> ${after}`)
+}
+console.log('        elsewhere for about (ms):', ways.join(' ')); second.stdin.end()
 console.log(`        a press takes ${slow.toSorted((a, b) => a - b)[slow.length >> 1]} ms, at most ${Math.max(...slow)}; seen elsewhere for a moment: ${flick.filter(Boolean).length} of ${flick.length} times`)
 await send('Browser.close'); helper.stdin.end(); await wait(500); end()

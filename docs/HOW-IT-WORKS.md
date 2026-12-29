@@ -85,6 +85,12 @@ cannot. A line `!` comes unasked when a button changed.
     pointer is over the app. Not for the microphone, where each moment counts.
   - Windows counts the place in percent of a page that may grow meanwhile: it is reckoned
     back into the distance from the top.
+  - **A reply that has left the page**, in a call: class `Reply` notes at each look where the button
+    of the reply being read stands, counted from the top of the page, and the address of the
+    page. `Push-Far` goes there, looks for the button (1.2 s at the most), presses, and goes
+    back. The app only guesses the height of what it has not drawn yet, so the same words may
+    stand elsewhere afterwards: they are found again by a reply that was in the page before.
+  - The page's address (`…/epitaxy/local_<number>`, seen) says which conversation is open.
   - The focus stays on the button, as before: after a press it is no longer in the message
     box, unless the app itself puts it back (not looked at).
 - **Whose button it is**: a row's id is `_r_nmu_<reply>›<reply>:<part>`.

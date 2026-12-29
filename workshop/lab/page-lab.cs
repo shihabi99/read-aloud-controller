@@ -31,12 +31,19 @@
 //                    has clicked elsewhere. A press by the helper then does as in the app: the
 //                    button is chosen, and the page goes to it, unless it was chosen already
 //   place            prints where that part stands
+//   deep <y> <msg> ... | <msg> ...  the first are in the page only where it stands above that
+//                    place, the others only below it: as the app leaves out what is far away
+//   open <name>      another conversation is open: the page has another address
 //   low              keeps the volume Windows remembers for this program; else it
 //                    starts at full volume, whatever an ended test left behind
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Threading; using System.Windows; using System.Windows.Automation; using System.Windows.Automation.Peers; using System.Windows.Controls; using System.Windows.Interop; using System.Windows.Threading;
 // A part of the page with a class name, as a web page has them.
 public class Part : UserControl { public string Class = ""; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
   class Peer : UserControlAutomationPeer { public Peer(Part of) : base(of) { } protected override string GetClassNameCore() { return ((Part)Owner).Class; } } }
+// The page as a whole: it has an address.
+public class Doc : UserControl { public static string Url = "https://claude.ai/epitaxy/local_one"; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+  class Peer : UserControlAutomationPeer, System.Windows.Automation.Provider.IValueProvider { public Peer(Doc of) : base(of) { } protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Document; }
+    public override object GetPattern(PatternInterface what) { return what == PatternInterface.Value ? this : base.GetPattern(what); } public string Value { get { return Url; } } public bool IsReadOnly { get { return true; } } public void SetValue(string to) { } } }
 // Pressed from outside, a button of a web page is chosen first, and that brings it into view.
 public class Speaker : Button { public static Speaker Chosen; public static bool IsWeb; protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
   class Peer : ButtonAutomationPeer, System.Windows.Automation.Provider.IInvokeProvider { public Peer(Speaker of) : base(of) { }
@@ -69,7 +76,7 @@ public static class PageLab {
       waveOutPrepareHeader(h, head, 48); waveOutWrite(h, head, 48); slot = (slot + 1) % Count;
     }
   }
-  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static ScrollViewer view; static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
+  static readonly Dictionary<string, string> away = new Dictionary<string, string>(); static StackPanel page = new StackPanel(); static ScrollViewer view; static ScrollChangedEventHandler deep; static Button mic, endCall = new Button { Content = "End call", Height = 20, Visibility = Visibility.Collapsed }; static readonly List<KeyValuePair<string, Button>> speakers = new List<KeyValuePair<string, Button>>(); static DateTime began = DateTime.UtcNow;
   static void Tell(string what) { Console.WriteLine(((long)(DateTime.UtcNow - began).TotalMilliseconds) + " " + what); Console.Out.Flush(); }
   static UserControl Row(string id) {
     var b = new Speaker { Content = "Read aloud", Height = 20 }; AutomationProperties.SetAutomationId(b, "_r_" + (own++) + "_"); b.Click += delegate { Clicked(id, b); };
@@ -114,6 +121,9 @@ public static class PageLab {
       if (view == null) { var all = (StackPanel)page.Parent; all.Children.Remove(page); view = new ScrollViewer { Height = 200, Content = new StackPanel { Children = { page, new Border { Height = 3000 } } } }; all.Children.Insert(0, view); view.UpdateLayout(); }
       Speaker.IsWeb = true; Speaker.Chosen = null; view.ScrollToVerticalOffset(int.Parse(p[1])); view.UpdateLayout();
     }
+    if (p[0] == "deep") { int edge = int.Parse(p[1]); string all = line.Substring(line.IndexOf(p[1]) + p[1].Length); string[] sides = all.Split('|'); bool? isNear = null; page.Height = 300;
+      Action look = delegate { bool near = view.VerticalOffset < edge; if (isNear == near) return; isNear = near; Do("page " + sides[near ? 0 : 1].Trim()); }; if (deep != null) view.ScrollChanged -= deep; deep = delegate { Later(40, look); }; view.ScrollChanged += deep; look(); }
+    if (p[0] == "open") Doc.Url = "https://claude.ai/epitaxy/local_" + p[1];
     if (p[0] == "place") { view.UpdateLayout(); Tell("place " + Math.Round(view.VerticalOffset)); }
     if (p[0] == "low") isLow = true;
     if (p[0] == "tail") Tail(p[1]); if (p[0] == "write") Write(); if (p[0] == "far" && tail != null) { if (p[1] == "on") page.Children.Remove(tailRow); else if (page.Children.IndexOf(tailRow) < 0) page.Children.Insert(page.Children.IndexOf(below), tailRow); }
@@ -134,7 +144,7 @@ public static class PageLab {
     // All stand-ins lie at one place, unless READ_ALOUD_LEFT says another.
     int left; if (!int.TryParse(Environment.GetEnvironmentVariable("READ_ALOUD_LEFT"), out left)) left = -21000;
     var how = new HwndSourceParameters("page-lab", 400, 600) { PositionX = left, PositionY = -21000, WindowStyle = unchecked((int)0x90000000), ExtendedWindowStyle = 0x08000080 };
-    var source = new HwndSource(how) { RootVisual = new UserControl { Content = all } };
+    var source = new HwndSource(how) { RootVisual = new Doc { Content = all } };
     new Thread(Sound) { IsBackground = true }.Start(); Tell("window " + source.Handle);
     new Thread(() => { string line; while ((line = Console.ReadLine()) != null) { if (line.Trim() == "quit") break; string l = line; source.Dispatcher.BeginInvoke(new Action(() => Do(l))); } isDone = true; Thread.Sleep(60); Environment.Exit(0); }) { IsBackground = true }.Start();
     Dispatcher.Run(); return 0;

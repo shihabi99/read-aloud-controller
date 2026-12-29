@@ -74,6 +74,9 @@ told from notes. The numbers in brackets are the lines of `workshop/BUGS.md`.
 - **0.24.10** The page stays where it is, whatever the player presses: stop and start on the
   player no longer take one to the message being read (91). Right after turning the wheel too,
   and while Claude writes. Seen on a page of our own in a real browser.
+- **0.24.11** Stop and start in a voice call also where the reply is far away: the page goes to
+  it for about a quarter of a second, and comes back (92). With another conversation open that
+  cannot be done, and the player says so (93).
 
 ## Where one could go on
 

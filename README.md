@@ -7,7 +7,7 @@ or save a reply as a sound file.
 ![The player: a picture of the sound with the current and the total time, and buttons for Reload, Save, Speed, back 10 seconds, pause, forward 10 seconds, New reply and Size](docs/pictures/player.png)
 
 - **Works on:** Windows, with the Claude desktop app in English. It does not work on a Mac.
-- **Version 0.24.10**, made and tried with Claude Code 2.1.358.
+- **Version 0.24.11**, made and tried with Claude Code 2.1.358.
 - **This is an early version.** So far it has been tried on one computer. An update of the
   Claude app can stop it working until the player is updated too. If something goes wrong,
   please [report it](#report-a-problem).
@@ -241,6 +241,8 @@ bring it back.
 | No player after installing | Start a new conversation. If it is still missing, close the app completely, also at its icon near the clock, and open it again. It may also be hidden: type `/read-aloud show` |
 | "A hook may approve or rewrite every tool call before you're asked" | See [About the warning when installing](#about-the-warning-when-installing) |
 | "No Read aloud button is loaded right now" | Wait until Claude has finished a reply |
+| "This reply is in another conversation", during a voice call | Open that conversation, then press again. Outside a call you can pause from any conversation |
+| "In a call the player needs the button under the reply" | Scroll to the reply that is being read, then press again |
 | A button has a different name than on this page | The app changes now and then. Use the terminal instead: [install](#way-2-in-a-terminal), [update](#update-in-a-terminal) or [uninstall](#uninstall-in-a-terminal) |
 | The player stopped working after an update of the app | [Update the player](#updating). If there is no new version yet, or it does not help, [report it](#report-a-problem) |
 

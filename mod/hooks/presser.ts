@@ -35,7 +35,9 @@ import { TAPE_SOURCE } from './tape'
 // of the reply (0 is one that is over and lacks something, or being heard live); the
 // state one of reading, replaying, paused, done (a whole reply was heard), idle,
 // none (no button in the page) or error. A last word "new" says that a newer
-// reply waits, "other" that another one is in view. The app's sound is kept in memory
+// reply waits, "other" that another one is in view; after "none" it says why a press in a
+// call was not possible: "far", the reply's button was not found in the page, "elsewhere",
+// another conversation is open. The app's sound is kept in memory
 // only while it reads. A line "!" comes unasked, the moment the label
 // of a read-aloud button changes or a replay runs out, and "!key" as Ctrl+Shift+Space
 // is pressed, "!back" and "!forward" as Ctrl+Shift+Alt with the left or right arrow
@@ -67,7 +69,7 @@ using System; using System.Threading; using System.Windows; using System.Windows
 // player takes that away. So the place is noted before each press, and put back right
 // after it. Both reach the page one after the other, mostly before it is drawn again.
 public class Place {
-  static readonly object gate = new object(); static string known; static ScrollPattern part;
+  static readonly object gate = new object(); static string known; static ScrollPattern part; static AutomationElement area;
   ScrollPattern of; double at, size;
   [DllImport(~user32.dll~)] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr how);
   [DllImport(~user32.dll~)] static extern bool GetCursorPos(out Mic.Spot at);
@@ -75,22 +77,24 @@ public class Place {
   [DllImport(~user32.dll~)] static extern uint GetWindowThreadProcessId(IntPtr h, out uint of);
   // Windows is told up to 0.4 s late where a page stands that was just scrolled. The app
   // tells it at once (20 ms) where it is asked what lies under the pointer.
-  static void Freshen(AutomationElement button) {
+  static void Freshen(int app) {
     IntPtr was = IntPtr.Zero; try { was = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
     try {
       Mic.Spot p; uint of; if (!GetCursorPos(out p)) return;
-      GetWindowThreadProcessId(WindowFromPoint(p), out of); if (of != button.Current.ProcessId) return;
+      GetWindowThreadProcessId(WindowFromPoint(p), out of); if (of != app) return;
       AutomationElement.FromPoint(new Point(p.X, p.Y)); Thread.Sleep(30);
     } catch { } finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
   }
   // The part of the page that scrolls, above a button; looked for once for each button.
-  public static ScrollPattern Above(AutomationElement button) {
+  public static ScrollPattern Above(AutomationElement button) { AutomationElement on; return Above(button, out on); }
+  public static ScrollPattern Above(AutomationElement button, out AutomationElement on) {
     lock (gate) {
+      on = area;
       string id = string.Join(~.~, Array.ConvertAll(button.GetRuntimeId(), n => n.ToString())); if (id == known) return part;
       var up = button;
       for (int i = 0; i < 40 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) {
         object one; if (!up.TryGetCurrentPattern(ScrollPattern.Pattern, out one) || !((ScrollPattern)one).Current.VerticallyScrollable) continue;
-        part = (ScrollPattern)one; known = id; return part;
+        part = (ScrollPattern)one; area = on = up; known = id; return part;
       }
       return null;
     }
@@ -100,24 +104,80 @@ public class Place {
   public static Place Note(AutomationElement button, bool isQuick) {
     try {
       var of = Above(button); if (of == null) return null;
-      if (!isQuick) Freshen(button);
+      if (!isQuick) Freshen(button.Current.ProcessId);
+      return Now(of);
+    } catch { lock (gate) known = null; return null; }
+  }
+  // The same without a button, where the part is known.
+  public static Place Note(ScrollPattern of, AutomationElement on) { try { Freshen(on.Current.ProcessId); return Now(of); } catch { return null; } }
+  static Place Now(ScrollPattern of) {
       // Both of one moment: the page may grow between the two.
       var note = new Place { of = of };
       for (int i = 0; i < 4; i++) { note.size = of.Current.VerticalViewSize; note.at = of.Current.VerticalScrollPercent; if (of.Current.VerticalViewSize == note.size) break; }
       return note.at >= 0 && note.size > 0 && note.size < 100 ? note : null;
-    } catch { lock (gate) known = null; return null; }
   }
+  // How far it is from the top of the page, in heights of what is seen of it.
+  public double Down { get { return at / 100 * (100 / size - 1); } }
+  public static Place At(ScrollPattern of, double down) { return new Place { of = of, at = Math.Max(0, down) * 100, size = 50 }; }
   // Windows counts in percent of the whole page. That grows while Claude writes: the
   // same distance from its top is less of it then.
-  public void Back() {
+  public void Back() { Back(0); }
+  // With more: so many heights further down.
+  public void Back(double more) {
     try {
       for (int i = 0; i < 4; i++) {
-        double now = of.Current.VerticalViewSize, to = now > 0 && now < 100 ? at * (100 / size - 1) / (100 / now - 1) : at;
+        double now = of.Current.VerticalViewSize, to = now > 0 && now < 100 ? (Down + more) * 100 / (100 / now - 1) : at;
         of.SetScrollPercent(ScrollPattern.NoScroll, Math.Max(0, Math.Min(100, to)));
         if (of.Current.VerticalViewSize == now) return;
       }
     } catch { }
   }
+}
+// Where the button of the reply being read stands, and in which conversation, for when it is
+// needed and has left the page: the app leaves out what is far away.
+public class Reply {
+  static ScrollPattern part; static AutomationElement area; static string page = ~~, known; static double down = double.NaN;
+  static string Address(AutomationElement one) { object value; if (!one.TryGetCurrentPattern(ValuePattern.Pattern, out value)) return ~~; return ((ValuePattern)value).Current.Value.Split('?', '#')[0]; }
+  // How far down in the page a button stands, in heights of what is seen of it; not a
+  // number where it cannot be told. The same wherever the page is scrolled to.
+  public static double Down(AutomationElement button) {
+    try {
+      AutomationElement on; var of = Place.Above(button, out on); if (of == null) return double.NaN;
+      Rect all = on.Current.BoundingRectangle, one = button.Current.BoundingRectangle; if (all.IsEmpty || one.IsEmpty || all.Height <= 0) return double.NaN;
+      double size = of.Current.VerticalViewSize; if (!(size > 0 && size < 100)) return double.NaN;
+      return of.Current.VerticalScrollPercent / 100 * (100 / size - 1) + (one.Top - all.Top) / all.Height;
+    } catch { return double.NaN; }
+  }
+  public static void Mark(AutomationElement button) {
+    try {
+      AutomationElement on; var of = Place.Above(button, out on); if (of == null) return;
+      string id = string.Join(~.~, Array.ConvertAll(button.GetRuntimeId(), n => n.ToString()));
+      if (id != known) {
+        // Another button: where the last one stood says nothing about it.
+        down = double.NaN; page = ~~; known = id; var up = button;
+        for (int i = 0; i < 60 && (up = TreeWalker.RawViewWalker.GetParent(up)) != null; i++) if (up.Current.ControlType == ControlType.Document) { page = Address(up); break; }
+      }
+      double now = Down(button); if (!double.IsNaN(now)) down = now; part = of; area = on;
+    } catch { }
+  }
+  // 1: its conversation is open, 0: another is, -1: the page does not say.
+  public static int IsOpen(IntPtr window) {
+    try {
+      if (page == ~~) return -1;
+      foreach (AutomationElement one in AutomationElement.FromHandle(window).FindAll(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document))) if (Address(one) == page) return 1;
+      return 0;
+    } catch { return -1; }
+  }
+  // Notes where the person has the page. The conversation may have been opened anew since:
+  // then the part that scrolls is the one above another button of it.
+  public static Place Leave(AutomationElement other) {
+    if (double.IsNaN(down) || part == null) return null;
+    var note = Place.Note(part, area); if (note != null || other == null) return note;
+    AutomationElement on; ScrollPattern of; try { of = Place.Above(other, out on); } catch { return null; }
+    if (of == null) return null; part = of; area = on; return Place.Note(of, on);
+  }
+  // Brings the place of the button into view, or so many steps above or below it.
+  public static void Go(int by) { Place.At(part, down - 0.4 + 0.8 * by).Back(); }
 }
 public static class Mic {
   public struct Spot { public int X, Y; }
@@ -448,8 +508,8 @@ function Get-Scene {
     $last = $one
   }
   if ($hasEar -and $scene.Pause) { [Ear]::Found($scene.Pause) }
-  # Found ahead: at the press it has to be quick.
-  if ($hasEar) { foreach ($one in $scene.Pause, $scene.Resume) { if ($one) { try { [void][Place]::Above($one) } catch { } } } }
+  # Where it stands: at a press that has to be known already.
+  if ($hasEar) { if ($scene.Pause) { [Reply]::Mark($scene.Pause) } elseif ($scene.Resume) { [Reply]::Mark($scene.Resume) } }
   if ($hasEar) { [Ear]::SetIdle([string[]]@(foreach ($one in $scene.Others) { Get-Id $one })) }
   if ($hasEar -and $hasTape) {
     if ($scene.Pause -and -not $scene.IsDialing -and $mic -ge 0) { [Mic]::Arm($scene.Pause, $all[$mic].Cached.BoundingRectangle, $root.Cached.BoundingRectangle, $window) } else { [Mic]::Rest() }
@@ -1201,10 +1261,69 @@ function Stop-App($scene) {
   Rest-Tape
   Set-AppPaused
 }
+# Why a press in a call was not possible: "far" or "elsewhere".
+$script:why = ''
+# In a call each stop and start is a press on the app's own button. Where that has left
+# the page, as the reply is far away: there, press, and back again. Nothing is moved where
+# another conversation is open.
+function Push-Far($scene, [bool]$isPause) {
+  $script:why = 'far'
+  if (-not $hasEar) { return $false }
+  $open = [Reply]::IsOpen((Get-AppWindow))
+  if ($open -lt 0) { $open = [int](Test-Known $scene) }
+  if ($open -eq 0) { $script:why = 'elsewhere'; return $false }
+  $row = $scene.Want
+  $name = if ($row) { Get-Name $row }
+  $home0 = [Reply]::Leave($row)
+  if (-not $home0) { return $false }
+  $stood = if ($row) { [Reply]::Down($row) } else { [double]::NaN }
+  # The recorder is ready before: the way there and back is to be short.
+  if (-not $isPause) { Start-Tape; if ($hasTape) { [Tape]::Await(400) } }
+  $isDone = $false
+  $isOther = $false
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  try {
+    foreach ($by in 0, -1, 1, -2, 2) {
+      [Reply]::Go($by)
+      for ($i = 0; $i -lt 4 -and -not $isDone -and -not $isOther -and $watch.ElapsedMilliseconds -lt 1200; $i++) {
+        Start-Sleep -Milliseconds 40
+        $there = Read-Scene
+        if ($isPause -and $there.Pause) { [void](Stop-App $there); $isDone = $true }
+        elseif (-not $isPause -and $there.Resume) { [void](Push-On $there.Resume); $isDone = $true }
+        # Over, or done by hand meanwhile.
+        elseif ($there.Pause -or $there.Resume -or (Find-Own $there)) { $isOther = $true }
+      }
+      if ($isDone -or $isOther -or $watch.ElapsedMilliseconds -ge 1200) { break }
+    }
+  } catch { } finally { $home0.Back() }
+  # What stands above may have got another height, now that it was drawn: then the same
+  # words stand elsewhere. Windows is told of it up to 0.4 s late. Each change is made good
+  # once, so that nobody who scrolls on meanwhile is held back.
+  $one = $null
+  $made = 0.0
+  for ($i = 0; $i -lt 6; $i++) {
+    Start-Sleep -Milliseconds 60
+    if (-not $one) {
+      if ($i -gt 2) { break }
+      $now = Read-Scene
+      if (-not $name -or [double]::IsNaN($stood)) { break }
+      foreach ($row in $now.Rows) { if ((Get-Name $row) -ceq $name) { $one = $row; break } }
+      if (-not $one) { continue }
+    }
+    $more = [Reply]::Down($one) - $stood
+    if ([Math]::Abs($more - $made) -gt 0.002 -and [Math]::Abs($more) -lt 20) { $home0.Back($more); $made = $more }
+  }
+  if ($isDone) { $script:why = '' } elseif (-not $isPause) { Rest-Tape }
+  return $isDone
+}
 function Set-Paused($scene) {
   $now = if ($hasTape) { [Tape]::Total } else { 0 }
   if ($now -gt 0.5 -and (Set-Quiet)) { $script:at = $now; return 'paused' }
-  if (-not $scene.Pause) { return 'none' }
+  if (-not $scene.Pause) {
+    if (-not $script:isCall -or -not (Push-Far $scene $true)) { return 'none' }
+    $script:at = if ($hasTape) { [Tape]::Total } else { 0 }
+    return 'paused'
+  }
   Stop-App $scene
   return 'paused'
 }
@@ -1235,6 +1354,15 @@ function Set-Resumed($scene) {
     $own = if (-not $scene.Resume -and -not $scene.Pause) { Find-Own $scene }
     if ($scene.Resume) { if ($hasEar) { [Mic]::Held = $false }; $script:isFailed = $false; Set-Loud; Push-On $scene.Resume; $script:at = $null; return 'reading' }
     if ($own) { if ($hasEar) { [Mic]::Held = $false }; $scene.Target = $own; return Start-New $scene }
+    # Paused in the app, and far away.
+    if (-not $scene.Pause -and $script:wasPaused -and -not (Test-Ended)) {
+      if (-not (Push-Far $scene $false)) { return 'none' }
+      if ($hasEar) { [Mic]::Held = $false }
+      $script:isFailed = $false
+      Set-Loud
+      $script:at = $null
+      return 'reading'
+    }
   }
   # A newer sound than that is always there while the app reads on.
   if ($script:at -ge [Tape]::Total - 0.12) {
@@ -1332,8 +1460,7 @@ function Get-Sought([double]$to, [bool]$isReplaying) {
     if (Test-Reading $scene) {
       if ($to -ge [Tape]::Total - 0.5) { return 'reading' }
       if (-not (Set-Quiet)) {
-        if (-not $scene.Pause) { return 'none' }
-        Stop-App $scene
+        if ($scene.Pause) { Stop-App $scene } elseif (-not $script:isCall -or -not (Push-Far $scene $true)) { return 'none' }
       }
     } elseif (Test-Empty $scene) { return 'none' } else { $isPaused = $null -ne $scene.Resume }
   }
@@ -1451,10 +1578,12 @@ while ($null -ne ($line = [Room]::Next())) {
       $stood = ''
       $other = ''
       $script:isBegun = $false
+      $script:why = ''
       $state = [string](Get-State $line)
       if ($script:isBegun) { $script:holder = if ($line -eq 'find') { 0 } else { [Room]::By } }
       if (($state -eq 'idle' -and (Test-Whole)) -or ($state -eq 'paused' -and (Test-OldEnd))) { $state = 'done' }
       if ($script:scene) { if ($state -ne 'none') { Find-Newer $script:scene ($state -eq 'paused') }; $other = Get-Other $script:scene }
+      if ($state -eq 'none' -and $script:why) { $other = $script:why }
       $stood = $state
     }
     $total = if ($hasTape) { [Tape]::Total } else { 0 }

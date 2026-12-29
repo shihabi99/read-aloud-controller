@@ -27,6 +27,10 @@ const LOADS: Load[] = ['none', 'more', 'waits', 'whole', 'failed', 'again', 'hel
 const PLACES = 120
 const NO_BUTTON =
   'No Read aloud button is loaded right now. It appears once a reply has finished.'
+const FAR =
+  'In a call the player needs the button under the reply, and could not get to it. Scroll to the reply, then press again.'
+const ELSEWHERE =
+  'This reply is in another conversation. In a call it can only be stopped or started there: open it, then press again.'
 const TOO_FAR = 'The new reply is too far away. Scroll down to it, then press New reply again.'
 const NOT_HERE = 'This reply is not in the page right now. Scroll to it, then press Reload again.'
 const NOT_YET = 'It is still loading. You can reload it once all of it is loaded.'
@@ -294,6 +298,9 @@ const take = async ($: EngineInterface, answer: string): Promise<string> => {
 
     return ''
   }
+
+  if (word === 'none' && other === 'far') return FAR
+  if (word === 'none' && other === 'elsewhere') return ELSEWHERE
 
   return word === 'none' ? NO_BUTTON : `Read aloud could not be controlled: ${answer.slice(6, 160)}`
 }
